@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseAnswer } from '../../shared/ask.ts';
 import { AgyTimeout, buildPrompt, parseAgy, runAgy } from '../src/agy.ts';
 import { answerNext } from '../src/worker.ts';
 
@@ -20,6 +21,7 @@ test('buildPrompt: 한국 시간의 오늘과 요일, 이전 대화, 질문이 �
   assert.match(p, /미용실\?/);
   assert.match(p, /3월 5일/);
   assert.ok(p.endsWith('질문: 그럼 그 전은?'));
+  assert.match(p, /@@ADD \{/);
 });
 
 const STORED = ['conversations/x.db', 'brain/x/transcript.jsonl', 'conversation_summaries.db', 'jetbox_summaries_proto.pb'];
@@ -44,6 +46,13 @@ function fakeAgy(body: string) {
     },
   };
 }
+
+test('buildPrompt: 지시문의 예시는 앱이 실제로 읽을 수 있다', () => {
+  const examples = buildPrompt({ question: 'x', history: [] }, new Date()).split('\n').filter((l) => l.startsWith('@@ADD'));
+  assert.equal(examples.length, 2);
+  const r = parseAnswer(examples.join('\n'));
+  assert.deepEqual([r.adds.length, r.broken], [2, 0]);
+});
 
 test('runAgy: 셸을 거치지 않고 넘기고, 답한 뒤 저장된 대화를 지운다', async () => {
   const f = fakeAgy(`cat "${fileURLToPath(new URL('./fixtures/agy-output.json', import.meta.url))}"`);

@@ -105,7 +105,7 @@ textarea {
   max-width: 760px;
   width: 100%;
   margin: 0 auto;
-  padding-bottom: 24px;
+  padding-bottom: 84px; /* 마지막 줄을 대화 버튼이 가리지 않게 */
 }
 .nav {
   grid-row: 3;
@@ -218,7 +218,6 @@ textarea {
   .main {
     grid-row: 2;
     grid-column: 2;
-    padding-bottom: 32px;
   }
 }
 
@@ -450,27 +449,124 @@ fieldset.field {
   flex: 1;
 }
 
-/* 대화 */
-.ask-list {
-  list-style: none;
-  margin: 16px 0;
-  padding: 0;
+/* 대화: 모든 화면의 오른쪽 아래 버튼과 창. 토스트(20)보다 아래, 하단 탭(5)보다 위 */
+.ask-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 10;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
 }
-.ask-list li {
-  margin-bottom: 12px;
-  padding: 12px 14px;
+.ask-fab.unread::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--ok);
+}
+.ask-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  background: rgba(0, 0, 0, 0.5);
+}
+.ask-panel {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  max-height: 75dvh;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 18px 18px 0 0;
   background: var(--surface);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
 }
-.ask-list p {
-  margin: 0 0 6px;
+.ask-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ask-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.ask-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ask-log p {
+  margin: 8px 0;
 }
 .ask-q {
-  font-weight: 700;
+  width: fit-content;
+  max-width: 85%;
+  margin-left: auto !important;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
 }
 .ask-a {
   white-space: pre-wrap;
+}
+.ask-card {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.ask-card p {
+  margin: 0 0 4px;
+}
+.ask-card .ask-card-title {
+  font-weight: 700;
+}
+.ask-panel .quick-add {
+  margin: 8px 0 0;
+}
+.ask-panel .quick-add input {
+  background: var(--surface-2);
+}
+/* 안에서 스크롤하는 목록: 마지막 줄을 대화 버튼이 가리지 않게 내릴 자리를 둔다 */
+.main > :has(> .cal-nav) > .section {
+  padding-bottom: 72px;
+}
+@media (min-width: 768px) {
+  .ask-fab {
+    right: 24px;
+    bottom: 24px;
+  }
+  .ask-backdrop {
+    display: none;
+  }
+  .ask-panel {
+    right: 24px;
+    bottom: 24px;
+    left: auto;
+    width: 380px;
+    height: min(560px, calc(100dvh - 48px));
+    max-height: none;
+    border-radius: 18px;
+  }
 }
 
 /* 할 일 목록 */

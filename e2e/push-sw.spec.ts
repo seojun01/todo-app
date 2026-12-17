@@ -41,7 +41,7 @@ test.describe('실제 서비스 워커의 push 처리', () => {
     await expect.poll(sw.notifications).toEqual([{ title: '할 일 1건이 있어요', body: '눌러서 확인하세요.', tag: `task-${id}`, data: { taskId: id } }]);
     expect(JSON.stringify(await sw.notifications())).not.toContain('약 먹기'); // 시스템 알림에는 제목이 없다
 
-    await page.getByRole('button', { name: '열기' }).click();
+    await page.getByRole('button', { name: '열기', exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: '할 일' })).toBeVisible();
     expect(page.url()).toBe(`http://localhost:8080/#/task/${id}`);
     await expect(row(page, '약 먹기')).toBeVisible();

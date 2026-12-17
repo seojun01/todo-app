@@ -14,7 +14,7 @@ import { renderNav } from './ui/nav.ts';
 import { openProjectEditor } from './ui/projects.ts';
 import { createToasts } from './ui/undo-toast.ts';
 import { today } from '../../shared/calendar.ts';
-import { renderAsk } from './ui/ask.ts';
+import { createAskPanel } from './ui/ask.ts';
 import { renderCalendar, resetCalendar } from './ui/calendar.ts';
 import { isDragging, noteSkippedRefresh, setOnDragIdle } from './ui/drag-guard.ts';
 import { renderPair } from './ui/pair.ts';
@@ -28,7 +28,7 @@ import { renderTaskPage } from './ui/task-page.ts';
 import { createSyncEngine } from './sync/engine.ts';
 import { startRealtime } from './sync/events.ts';
 
-type RouteName = 'today' | 'upcoming' | 'project' | 'tag' | 'task' | 'calendar' | 'ask' | 'settings' | 'pair';
+type RouteName = 'today' | 'upcoming' | 'project' | 'tag' | 'task' | 'calendar' | 'settings' | 'pair';
 
 const TITLES: Record<RouteName, string> = {
   today: '오늘',
@@ -37,7 +37,6 @@ const TITLES: Record<RouteName, string> = {
   tag: '태그',
   task: '할 일',
   calendar: '캘린더',
-  ask: '대화',
   settings: '설정',
   pair: '기기 등록',
 };
@@ -47,7 +46,6 @@ const routes: Partial<Record<RouteName, ViewRenderer>> = {
   today: renderToday,
   upcoming: renderUpcoming,
   calendar: renderCalendar,
-  ask: renderAsk,
   project: renderProject,
   tag: renderTag,
   task: renderTaskPage,
@@ -103,6 +101,8 @@ export async function boot(): Promise<App> {
     },
     refresh: () => (rendering = rendering.then(() => render(false))),
   };
+
+  root.appendChild(createAskPanel(app)); // 화면 밖에 두어 화면이 바뀌거나 다시 그려져도 그대로 있다
 
   /** 다시 그리기 전에 포커스와 입력 중인 값을 기억했다가 복원한다 */
   function snapshot() {
