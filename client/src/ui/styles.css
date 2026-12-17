@@ -98,6 +98,10 @@ textarea {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+/* 화면 전환 때 코드가 초점을 옮기는 영역일 뿐, 조작 대상이 아니다 */
+#main:focus-visible {
+  outline: none;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

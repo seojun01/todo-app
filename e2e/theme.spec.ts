@@ -38,3 +38,14 @@ test('설정 화면에서 라이트·다크·일출일몰 자동 전환이 저�
   await page.getByRole('radio', { name: '일출·일몰 자동' }).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
+
+test('화면을 옮겨도 본문 전체에 초점 테두리가 보이지 않고, 버튼의 키보드 초점 표시는 남는다', async ({ page }) => {
+  await openApp(page, '2026-11-12T09:00:00+09:00');
+  await page.getByRole('link', { name: '설정' }).focus();
+  await page.keyboard.press('Enter');
+  const main = page.locator('#main');
+  await expect(main).toBeFocused();
+  await expect(main).toHaveCSS('outline-style', 'none');
+  await page.getByRole('button', { name: '대화 열기' }).focus();
+  await expect(page.getByRole('button', { name: '대화 열기' })).toHaveCSS('outline-style', 'solid');
+});
