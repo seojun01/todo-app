@@ -9,6 +9,10 @@ import {
   isValidDate,
   isValidTime,
   durationOf,
+  completionsOf,
+  withCompletion,
+  withoutLastCompletion,
+  MAX_COMPLETIONS,
   fromMinutes,
   toMinutes,
   PROJECT_COLORS,
@@ -317,4 +321,34 @@ test('validateTask: endDate — 시작보다 뒤, 60일 미만, 시각·반복 �
   assert.deepEqual(rule({ endDate: '2026-02-06', recurrence: { unit: 'day', interval: 1 } }), ['endDate:recurring']);
   assert.deepEqual(rule({ dueDate: null, endDate: '2026-02-06' }), ['endDate:requires-dueDate']);
   assert.ok(coversDate({ dueDate: '2026-02-03', endDate: '2026-02-06' }, '2026-02-06') && !coversDate({ dueDate: '2026-02-03', endDate: '2026-02-06' }, '2026-02-07'));
+});
+
+test('완료 기록: 더하면 그때의 기한과 함께 남고 최근 200개만 지킨다', () => {
+  const at = '2026-11-14T03:00:00.000Z';
+  assert.deepEqual(withCompletion({ dueDate: '2026-11-13' }, at), [{ at, due: '2026-11-13' }]);
+  assert.deepEqual(withCompletion({ dueDate: null }, at), [{ at, due: null }]);
+  const full = Array.from({ length: MAX_COMPLETIONS }, (_, i) => ({ at: new Date(i * 1000).toISOString(), due: null }));
+  const next = withCompletion({ dueDate: null, completions: full }, at);
+  assert.equal(next.length, 200);
+  assert.deepEqual(next[0], full[1], '가장 오래된 것이 빠진다');
+  assert.equal(next[199]!.at, at);
+  assert.equal(full.length, 200, '원본은 그대로');
+});
+
+test('완료 기록: 마지막 것만 빼고, 없는 옛 데이터는 빈 목록이다', () => {
+  const a = { at: '2026-11-01T00:00:00.000Z', due: null };
+  const b = { at: '2026-11-02T00:00:00.000Z', due: null };
+  assert.deepEqual(withoutLastCompletion({ completions: [a, b] }), [a]);
+  assert.deepEqual(withoutLastCompletion({}), []);
+  assert.deepEqual(completionsOf({}), []);
+});
+
+test('validateTask: completions 는 없어도 되고, 형식과 개수를 검사한다', () => {
+  const rule = (completions: unknown) => validateTask(task({ completions } as Partial<Task>)).map((e) => `${e.field}:${e.rule}`);
+  const at = '2026-11-14T03:00:00.000Z';
+  assert.deepEqual(validateTask(task()), []);
+  assert.deepEqual(rule([]), []);
+  assert.deepEqual(rule([{ at, due: null }, { at, due: '2026-11-14' }]), []);
+  for (const bad of ['x', null, [null], [{ at: 'x', due: null }], [{ at, due: '2026-13-01' }], [{ at }]]) assert.deepEqual(rule(bad), ['completions:format'], JSON.stringify(bad));
+  assert.deepEqual(rule(Array.from({ length: 201 }, () => ({ at, due: null }))), ['completions:count']);
 });

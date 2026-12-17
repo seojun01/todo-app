@@ -43,6 +43,7 @@ export const rowToTask = (r: Row): Task => ({
   // 순서를 정한 적 없는 할 일에는 필드를 싣지 않는다 (옛 레코드와 모양이 같게)
   ...(r.sort_key != null ? { sortKey: r.sort_key as string } : {}),
   done: r.done === 1,
+  ...(r.completions != null ? { completions: JSON.parse(r.completions) } : {}),
   createdAt: r.created_at,
   deleted: r.deleted === 1,
   version: r.version,
@@ -138,20 +139,22 @@ export function applyChanges(db: Db, body: unknown, now: Date = new Date()): { a
         const location = incoming.location === undefined ? (existing?.location ?? null) : incoming.location;
         // 종료일을 모르는 옛 기기도 마찬가지: 저장된 종료일을 지킨다 (단 기한이 바뀌었으면 어긋나므로 버린다)
         const endDate = incoming.endDate === undefined ? (existing?.dueDate === incoming.dueDate ? (existing?.endDate ?? null) : null) : incoming.endDate;
+        // 완료 기록을 모르는 옛 기기도 마찬가지: 저장된 기록을 지킨다
+        const completions = incoming.completions ?? existing?.completions;
         const params = [
           incoming.title, incoming.dueDate, incoming.dueTime, incoming.durationMin ?? null, endDate, location, incoming.projectId, incoming.priority,
-          incoming.recurrence ? JSON.stringify(incoming.recurrence) : null, JSON.stringify(incoming.reminders), JSON.stringify(tagsOf(incoming)), incoming.sortKey ?? null,
+          incoming.recurrence ? JSON.stringify(incoming.recurrence) : null, JSON.stringify(incoming.reminders), JSON.stringify(tagsOf(incoming)), incoming.sortKey ?? null, completions ? JSON.stringify(completions) : null,
           incoming.done ? 1 : 0, incoming.createdAt, incoming.deleted ? 1 : 0, incoming.version, incoming.updatedBy, bump(), armedAt,
         ] as const;
         if (existing) {
           db.prepare(
-            `UPDATE tasks SET title=?, due_date=?, due_time=?, duration_min=?, end_date=?, location=?, project_id=?, priority=?, recurrence=?, reminders=?, tags=?, sort_key=?, done=?,
+            `UPDATE tasks SET title=?, due_date=?, due_time=?, duration_min=?, end_date=?, location=?, project_id=?, priority=?, recurrence=?, reminders=?, tags=?, sort_key=?, completions=?, done=?,
              created_at=?, deleted=?, version=?, updated_by=?, seq=?, armed_at=? WHERE id=?`,
           ).run(...params, incoming.id);
         } else {
           db.prepare(
-            `INSERT INTO tasks (title, due_date, due_time, duration_min, end_date, location, project_id, priority, recurrence, reminders, tags, sort_key, done,
-             created_at, deleted, version, updated_by, seq, armed_at, id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+            `INSERT INTO tasks (title, due_date, due_time, duration_min, end_date, location, project_id, priority, recurrence, reminders, tags, sort_key, completions, done,
+             created_at, deleted, version, updated_by, seq, armed_at, id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           ).run(...params, incoming.id);
         }
         applied++;

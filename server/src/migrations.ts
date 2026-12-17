@@ -162,6 +162,10 @@ const MIGRATIONS: Migration[] = [
   (db) => {
     db.exec(`ALTER TABLE tasks ADD COLUMN end_date TEXT;`);
   },
+  // v9: 완료 기록(JSON). 기록이 생기기 전의 할 일은 NULL. 옛 클라이언트가 보내지 않아도 된다 (sync.ts 참고)
+  (db) => {
+    db.exec(`ALTER TABLE tasks ADD COLUMN completions TEXT;`);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

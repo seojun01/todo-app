@@ -314,3 +314,24 @@ test('순서: push 한 sortKey 는 pull 로 그대로 나오고, 정한 적 없�
   }
   await srv.close();
 });
+
+test('완료 기록: 올린 그대로 내려오고, 필드 없이 올린 옛 기기의 수정은 지우지 않으며, 빈 목록은 비운다', async () => {
+  const srv = await startTestServer();
+  const { cookie: c } = await srv.pair();
+  const push = (rec: Record<string, any>) => srv.api('/api/changes', { cookie: c, body: { changes: [{ type: 'task', record: rec }] } });
+  const get = async (id: string) =>
+    ((await (await srv.api('/api/changes?since=0', { cookie: c })).json()) as { changes: { record: any }[] }).changes.map((x) => x.record).find((r) => r.id === id)!;
+
+  const completions = [{ at: '2026-11-14T03:00:00.000Z', due: '2026-11-13' }];
+  const t = mkTask({ title: '미용실', completions });
+  assert.equal((await push(t)).status, 200);
+  assert.deepEqual((await get(t.id)).completions, completions);
+  const { completions: _omit, ...legacy } = { ...t, title: '미용실 예약', version: '001762950896789-999998-dev' };
+  assert.equal((await push(legacy)).status, 200);
+  assert.equal((await get(t.id)).title, '미용실 예약');
+  assert.deepEqual((await get(t.id)).completions, completions, '옛 기기가 고쳐도 기록은 남는다');
+  assert.equal((await push({ ...t, completions: [], version: '001762950896789-999999-dev' })).status, 200);
+  assert.deepEqual((await get(t.id)).completions, []);
+  assert.equal((await push(mkTask({ completions: [{ at: 'x', due: null }] }))).status, 400);
+  await srv.close();
+});

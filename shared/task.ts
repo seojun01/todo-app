@@ -26,6 +26,12 @@ export interface Recurrence {
   endDate?: CalendarDate;
 }
 
+/** 완료 한 번의 기록. at: 완료한 시각(ISO), due: 그때의 기한 (반복 할 일은 완료하면 기한이 다음 회차로 덮인다) */
+export interface Completion {
+  at: string;
+  due: CalendarDate | null;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -46,6 +52,8 @@ export interface Task {
   /** 목록에서 끌어서 정한 순서 (shared/order.ts). 없으면 자동 정렬(우선순위 → 시각 → 만든 순서)을 따른다 */
   sortKey?: string | null;
   done: boolean;
+  /** 완료 기록, 오래된 것부터. 옛 데이터·옛 기기에는 없다 — 읽을 때는 completionsOf() 를 쓴다 */
+  completions?: Completion[];
   createdAt: string;
   deleted: boolean;
   version: string;
@@ -93,6 +101,8 @@ export const MAX_PROJECT_NAME = 50;
 export const MAX_SPAN_DAYS = 60;
 export const MAX_LOCATION = 200;
 export const MAX_TAG = 30;
+/** 할 일 하나에 남기는 완료 기록의 수. 넘으면 오래된 것부터 버린다 */
+export const MAX_COMPLETIONS = 200;
 export const MAX_TAGS = 10;
 
 /** 태그를 같은 것으로 보는 기준: 대소문자를 무시한다 ("Home" 과 "home" 은 같은 태그) */
@@ -128,6 +138,16 @@ export const normalizeLocation = (v: string | null | undefined): string | null =
 
 /** 옛 데이터에는 tags 가 없다 */
 export const tagsOf = (t: Pick<Task, 'tags'>): string[] => t.tags ?? [];
+
+/** 옛 데이터에는 completions 가 없다 */
+export const completionsOf = (t: Pick<Task, 'completions'>): Completion[] => t.completions ?? [];
+
+/** 지금 기한으로 완료를 하나 더한 기록 */
+export const withCompletion = (t: Pick<Task, 'completions' | 'dueDate'>, at: string): Completion[] =>
+  [...completionsOf(t), { at, due: t.dueDate }].slice(-MAX_COMPLETIONS);
+
+/** 마지막 완료를 뺀 기록. 비어도 [] 를 돌려준다: 필드가 없으면 서버가 저장된 기록을 지킨다 (sync.ts) */
+export const withoutLastCompletion = (t: Pick<Task, 'completions'>): Completion[] => completionsOf(t).slice(0, -1);
 
 /** 태그 목록을 다듬는다: 앞뒤 공백과 앞의 # 를 떼고, 빈 것·대소문자만 다른 중복을 없앤다 (먼저 나온 표기를 남긴다) */
 export function normalizeTags(list: readonly string[]): string[] {
@@ -295,6 +315,12 @@ export function validateTask(t: Task): FieldError[] {
     else if (t.tags.length > MAX_TAGS) add('tags', 'count');
     else if (!t.tags.every(isValidTag)) add('tags', 'format');
     else if (new Set(t.tags.map(tagKey)).size !== t.tags.length) add('tags', 'unique');
+  }
+
+  if (t.completions !== undefined) {
+    const valid = (c: Completion | null) => typeof c === 'object' && c !== null && isIso(c.at) && (c.due === null || isValidDate(c.due));
+    if (!Array.isArray(t.completions) || !t.completions.every(valid)) add('completions', 'format');
+    else if (t.completions.length > MAX_COMPLETIONS) add('completions', 'count');
   }
 
   if (t.sortKey !== undefined && t.sortKey !== null && !isValidSortKey(t.sortKey)) add('sortKey', 'format');
