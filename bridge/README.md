@@ -20,7 +20,7 @@
    - `bridge/agy/todo-chat.md` → `~/work/.agents/agents/todo-chat.md` : `tools: []` 라서 MCP 도구만 남아요(셸·파일·웹 검색이 사라져요).
    - `bridge/agy/settings.json` → `~/.gemini/antigravity-cli/settings.json` : 같은 것을 권한 규칙으로 한 번 더 막아요.
    - `~/.gemini/config/mcp_config.json` 에 `todo` 서버를 등록하고 env 에 `TODO_MCP_READONLY=1` 을 넣어요. **페어링 토큰 자체는 쓰기도 되므로 꼭 필요해요.**
-4. `~/.config/todo-chat/bridge.env` 에 `AGY_MODEL` 등을 적고 `todo-chat-bridge.service` 를 `systemctl --user enable --now` 해요. 로그아웃해도 돌게 `loginctl enable-linger todochat` 이 필요해요.
+4. `~/.config/todo-chat/bridge.env` 에 `AGY_MODEL` 등을 적어요. `SSH_CONNECTION=1` 도 넣어요(`agy` 는 SSH 로 접속했을 때만 로그인을 파일에서 읽고, 아니면 키링을 찾다가 "authentication required" 로 실패해요). 그다음 `todo-chat-bridge.service` 를 `systemctl --user enable --now` 해요. 로그아웃해도 돌게 `loginctl enable-linger todochat` 이 필요해요.
 5. todo 서버의 `/etc/todo/todo.env` 에 `TODO_ASK_DEVICE=<Chat 기기 ID>` 를 넣고 다시 시작해요(ID 는 `todo-admin devices`).
 
 `agy` 를 업데이트했다면 "이 파일을 읽어 줘", "할 일을 추가해 줘"가 여전히 거절되는지 확인하세요.
