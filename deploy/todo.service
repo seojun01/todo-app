@@ -16,6 +16,7 @@ Environment=TODO_DB=/var/lib/todo/todo.db
 Environment=TODO_VAPID_FILE=/var/lib/todo/vapid.json
 # 구글 캘린더 연동 설정 (선택). 시크릿이 들어가므로 유닛 파일이 아니라 이 파일에 둔다: deploy/GOOGLE_CALENDAR.md
 # 파일이 없어도 서버는 뜬다 (연동만 꺼진다). 권한은 root:todo 0640 으로.
+# 대화 기능(선택)도 여기에: TODO_ASK_DEVICE=<답하는 기기의 ID> (bridge/README.md)
 EnvironmentFile=-/etc/todo/todo.env
 # node:sqlite 의 "experimental" 경고를 로그에서 줄인다
 Environment=NODE_NO_WARNINGS=1

@@ -25,7 +25,7 @@ export interface ToolDef {
 const DATE = 'YYYY-MM-DD 형식의 날짜';
 const TIME = 'HH:MM (24시간) 형식의 시각. 기한 날짜가 있어야 해요';
 
-const COMPLETIONS = ' 완료한 일은 include_completed=true 로 찾으세요. completions 가 실제 완료 날짜(최근 20개, 오래된 것부터)이고, 완료했는데 completions 가 없으면 due 는 추정치예요.';
+const COMPLETIONS = ' 완료한 일은 include_completed=true 로 찾으세요. completions 가 실제 완료 날짜(오래된 것부터)예요. 최근 20개만 주지만 list_tasks 에 from·to 를 넣으면 그 기간의 기록을 전부 줘요. completions_total 이 있으면 일부만 보인 것이니, 횟수나 예전 날짜는 from·to 로 다시 찾으세요. 완료했는데 completions 가 없으면 due 는 추정치예요.';
 
 const RECURRENCE = {
   type: ['object', 'null'],
@@ -60,6 +60,8 @@ export function buildTools(getCtx: () => Ctx, opts: { readOnly: boolean }): Tool
         properties: {
           scope: { type: 'string', enum: ['today', 'upcoming', 'overdue', 'no_date', 'all'], description: 'today=오늘+기한 지남(기본), upcoming=내일부터 days일, overdue=기한 지남, no_date=기한 없음, all=전부' },
           days: { type: 'integer', minimum: 1, maximum: 90, description: 'scope=upcoming 일 때 오늘부터 며칠 앞까지 (기본 7)' },
+          from: { type: 'string', description: `이 날짜부터. ${DATE}. from 이나 to 를 넣으면 scope 대신 이 기간에 기한이나 완료 날짜가 있는 할 일을 줘요` },
+          to: { type: 'string', description: `이 날짜까지(그날 포함). ${DATE}` },
           project: { type: 'string', description: '프로젝트 이름이나 "수신함"으로 거르기' },
           tag: { type: 'string', description: '태그로 거르기 (# 없이)' },
           include_completed: { type: 'boolean', description: '완료한 할 일도 포함 (기본 false)' },

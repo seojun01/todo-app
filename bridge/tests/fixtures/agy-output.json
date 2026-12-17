@@ -1,0 +1,1 @@
+{"conversation_id":"00000000-0000-4000-8000-000000000001","status":"SUCCESS","response":"마지막 미용실 방문은 2026-03-05이에요(기한 기준).\n","duration_seconds":7.85,"num_turns":1,"usage":{"input_tokens":15316,"output_tokens":466,"thinking_tokens":379,"cache_read_tokens":16672,"total_tokens":15782}}

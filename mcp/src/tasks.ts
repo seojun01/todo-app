@@ -14,7 +14,9 @@ import {
   tagKey,
   durationOf,
   fromMinutes,
+  isValidDate,
   isValidTime,
+  lastDateOf,
   locationOf,
   normalizeLocation,
   tagsOf,
@@ -150,7 +152,10 @@ const projectName = (t: Task, projects: Project[]): string => {
 /** 조회 결과에 싣는 최근 완료 기록의 수 */
 const VIEW_COMPLETIONS = 20;
 
-function view(t: Task, L: Loaded) {
+/** inRange 를 주면 최근 20개 대신 그 기간의 완료 기록을 전부 싣는다 */
+function view(t: Task, L: Loaded, inRange?: (day: string) => boolean) {
+  const all = completionsOf(t).map((c) => ({ date: todayIn(L.tz, new Date(c.at)), due: c.due }));
+  const completions = inRange ? all.filter((c) => inRange(c.date)) : all.slice(-VIEW_COMPLETIONS);
   return {
     id: t.id,
     title: t.title,
@@ -161,7 +166,8 @@ function view(t: Task, L: Loaded) {
     project: projectName(t, L.projects),
     tags: tagsOf(t),
     done: t.done,
-    ...(completionsOf(t).length > 0 ? { completions: completionsOf(t).slice(-VIEW_COMPLETIONS).map((c) => ({ date: todayIn(L.tz, new Date(c.at)), due: c.due })) } : {}),
+    ...(all.length > 0 ? { completions } : {}),
+    ...(completions.length < all.length ? { completions_total: all.length } : {}),
     ...(t.recurrence ? { repeat: describeRecurrence(t.recurrence) } : {}),
     ...(t.reminders.length > 0 ? { reminders: t.reminders } : {}),
     ...(!t.done && t.dueDate !== null && t.dueDate < L.today ? { overdue: true } : {}),
@@ -221,7 +227,23 @@ export async function listTasks(ctx: Ctx, a: Args): Promise<unknown> {
   }
 
   const due = (t: Task) => t.dueDate;
+  const byDue = (list: Task[]) =>
+    list.sort((x, y) => {
+      const dx = x.dueDate ?? '9999-99-99';
+      const dy = y.dueDate ?? '9999-99-99';
+      return dx < dy ? -1 : dx > dy ? 1 : compareTasks(x, y);
+    });
   let sorted: Task[];
+  const from = optString(a, 'from');
+  const to = optString(a, 'to');
+  if (from !== undefined || to !== undefined) {
+    for (const d of [from, to]) if (d !== undefined && !isValidDate(d)) throw new ToolError('from·to 는 YYYY-MM-DD 형식의 날짜여야 해요');
+    const overlaps = (start: string | null, end: string | null) => start !== null && end !== null && (to === undefined || start <= to) && (from === undefined || end >= from);
+    const inRange = (day: string) => overlaps(day, day);
+    const doneIn = (t: Task) => completionsOf(t).some((c) => inRange(todayIn(L.tz, new Date(c.at))));
+    sorted = byDue(tasks.filter((t) => overlaps(due(t), lastDateOf(t)) || doneIn(t)));
+    return { today: L.today, from, to, total: sorted.length, shown: Math.min(sorted.length, limit), tasks: sorted.slice(0, limit).map((t) => view(t, L, inRange)) };
+  }
   switch (scope) {
     case 'today': {
       const overdue = sortOverdue(tasks.filter((t) => due(t) !== null && due(t)! < L.today));
@@ -243,11 +265,7 @@ export async function listTasks(ctx: Ctx, a: Args): Promise<unknown> {
       sorted = tasks.filter((t) => due(t) === null).sort(compareTasks);
       break;
     default:
-      sorted = [...tasks].sort((x, y) => {
-        const dx = x.dueDate ?? '9999-99-99';
-        const dy = y.dueDate ?? '9999-99-99';
-        return dx < dy ? -1 : dx > dy ? 1 : compareTasks(x, y);
-      });
+      sorted = byDue([...tasks]);
   }
   return { today: L.today, scope, total: sorted.length, shown: Math.min(sorted.length, limit), tasks: sorted.slice(0, limit).map((t) => view(t, L)) };
 }

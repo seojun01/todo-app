@@ -226,6 +226,22 @@ describe('MCP 도구 (실제 서버 대상)', () => {
     assert.deepEqual(done.task.completions, [{ date: TODAY, due: TODAY }]);
   });
 
+  it('날짜 범위: 기한이나 완료 날짜가 걸치는 할 일을 모두 준다 (완료 포함은 include_completed)', async () => {
+    const recs = [
+      mkTask({ title: '범위 기한', dueDate: '2026-08-10', done: true }),
+      mkTask({ title: '범위 여러 날', dueDate: '2026-07-30', endDate: '2026-08-01' }),
+      mkTask({ title: '범위 완료', dueDate: '2026-09-20', completions: [{ at: '2026-07-31T23:00:00.000Z', due: '2026-07-01' }] }),
+      mkTask({ title: '범위 밖', dueDate: '2026-09-01' }),
+      mkTask({ title: '범위 없음', dueDate: null }),
+    ];
+    await s.srv.api('/api/changes', { cookie: s.other.cookie, body: { changes: recs.map((record) => ({ type: 'task', record })) } });
+    const get = async (a: Json) => titles((await listTasks(s.ctx, a)) as Json).filter((t: string) => t.startsWith('범위')).sort();
+    assert.deepEqual(await get({ from: '2026-08-01', to: '2026-08-31', include_completed: true }), ['범위 기한', '범위 여러 날', '범위 완료']);
+    assert.deepEqual(await get({ from: '2026-08-01', to: '2026-08-31' }), ['범위 여러 날', '범위 완료']);
+    assert.deepEqual(await get({ from: '2026-09-01' }), ['범위 밖', '범위 완료']);
+    await assert.rejects(listTasks(s.ctx, { from: '8월' }), ToolError);
+  });
+
   it('완료 기록은 최근 20개까지만 보여 준다', async () => {
     const completions = Array.from({ length: 25 }, (_, i) => ({ at: `2026-10-${String(i + 1).padStart(2, '0')}T03:00:00.000Z`, due: null }));
     const rec = mkTask({ title: '기록 많은 일', completions });
@@ -233,6 +249,18 @@ describe('MCP 도구 (실제 서버 대상)', () => {
     const t = ((await searchTasks(s.ctx, { query: '기록 많은 일' })) as Json).tasks[0];
     assert.equal(t.completions.length, 20);
     assert.equal(t.completions[19].date, '2026-10-25');
+    assert.equal(t.completions_total, 25, '잘렸다는 것을 알린다');
+  });
+
+  it('날짜 범위로 찾으면 그 기간의 완료 기록을 빠짐없이 보여 준다', async () => {
+    const day = (i: number) => new Date(Date.UTC(2026, 3, 1 + i, 3)).toISOString();
+    const rec = mkTask({ title: '매일 하는 일', dueDate: '2026-07-01', completions: Array.from({ length: 78 }, (_, i) => ({ at: day(i), due: null })) });
+    await s.srv.api('/api/changes', { cookie: s.other.cookie, body: { changes: [{ type: 'task', record: rec }] } });
+    const r = (await listTasks(s.ctx, { from: '2026-04-01', to: '2026-04-30' })) as Json;
+    const t = r.tasks.find((x: Json) => x.title === '매일 하는 일');
+    assert.equal(t.completions.length, 30);
+    assert.deepEqual([t.completions[0].date, t.completions[29].date], ['2026-04-01', '2026-04-30']);
+    assert.equal(t.completions_total, 78);
   });
 
   it('반복이 끝나는 날을 넘기면 완료 처리한다', async () => {

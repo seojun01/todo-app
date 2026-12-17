@@ -1,0 +1,7 @@
+{
+  "trustedWorkspaces": ["/home/todochat/work"],
+  "permissions": {
+    "allow": ["mcp(todo/list_tasks)", "mcp(todo/search_tasks)", "mcp(todo/list_projects)"],
+    "deny": ["command(*)", "write_file(*)", "read_file(*)", "read_url(*)"]
+  }
+}

@@ -14,6 +14,7 @@ import { renderNav } from './ui/nav.ts';
 import { openProjectEditor } from './ui/projects.ts';
 import { createToasts } from './ui/undo-toast.ts';
 import { today } from '../../shared/calendar.ts';
+import { renderAsk } from './ui/ask.ts';
 import { renderCalendar, resetCalendar } from './ui/calendar.ts';
 import { isDragging, noteSkippedRefresh, setOnDragIdle } from './ui/drag-guard.ts';
 import { renderPair } from './ui/pair.ts';
@@ -27,7 +28,7 @@ import { renderTaskPage } from './ui/task-page.ts';
 import { createSyncEngine } from './sync/engine.ts';
 import { startRealtime } from './sync/events.ts';
 
-type RouteName = 'today' | 'upcoming' | 'project' | 'tag' | 'task' | 'calendar' | 'settings' | 'pair';
+type RouteName = 'today' | 'upcoming' | 'project' | 'tag' | 'task' | 'calendar' | 'ask' | 'settings' | 'pair';
 
 const TITLES: Record<RouteName, string> = {
   today: '오늘',
@@ -36,6 +37,7 @@ const TITLES: Record<RouteName, string> = {
   tag: '태그',
   task: '할 일',
   calendar: '캘린더',
+  ask: '대화',
   settings: '설정',
   pair: '기기 등록',
 };
@@ -45,6 +47,7 @@ const routes: Partial<Record<RouteName, ViewRenderer>> = {
   today: renderToday,
   upcoming: renderUpcoming,
   calendar: renderCalendar,
+  ask: renderAsk,
   project: renderProject,
   tag: renderTag,
   task: renderTaskPage,

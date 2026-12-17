@@ -1,0 +1,13 @@
+# systemd 사용자 유닛: ~todochat/.config/systemd/user/todo-chat-bridge.service
+[Unit]
+Description=Todo chat bridge (agy)
+
+[Service]
+# DNS·CA 설정이 필요하면 bridge.env 의 NODE_OPTIONS·NODE_EXTRA_CA_CERTS 로 준다
+EnvironmentFile=%h/.config/todo-chat/bridge.env
+ExecStart=%h/bin/node %h/todo-app/bridge/src/main.ts
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

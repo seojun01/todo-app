@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApi } from './api.ts';
+import { askConfigFromEnv, createAskRoutes, type AskConfig } from './ask.ts';
 import { FailureLimiter } from './auth.ts';
 import { DEFAULT_DB, openDb, type Db } from './db.ts';
 import { createEvents, type EventsOptions } from './events.ts';
@@ -109,6 +110,8 @@ export interface ServerOptions {
   events?: EventsOptions;
   /** 구글 캘린더 연동 설정 (기본: 환경 변수 GOOGLE_CLIENT_ID 등. 없으면 기능 꺼짐) */
   gcal?: GcalConfig | null;
+  /** 대화 기능 설정 (기본: 환경 변수 TODO_ASK_DEVICE. 없으면 기능 꺼짐) */
+  ask?: AskConfig | null;
   /** 구글 호출에 쓸 fetch (테스트용) */
   fetch?: typeof fetch;
   /** 푸시(알림) 설정. 테스트가 가짜 푸시 서비스를 허용하거나 보내는 fetch 를 바꾼다 */
@@ -155,7 +158,7 @@ export function createServer(options: ServerOptions = {}): ServerHandle {
     db,
     now,
     events,
-    extra: [...gcal.routes, ...pushRoutes],
+    extra: [...gcal.routes, ...pushRoutes, ...createAskRoutes(options.ask !== undefined ? options.ask : askConfigFromEnv())],
     publicRoutes: gcal.publicRoutes,
     onChanges: () => gcal.kick(),
     limiter: new FailureLimiter(),

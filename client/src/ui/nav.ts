@@ -11,6 +11,7 @@ const MAIN_ITEMS: NavItem[] = [
   { hash: '#/upcoming', label: '예정' },
   { hash: '#/project/inbox', label: '수신함' },
   { hash: '#/calendar', label: '캘린더' },
+  { hash: '#/ask', label: '대화' },
 ];
 const SETTINGS: NavItem = { hash: '#/settings', label: '설정' };
 

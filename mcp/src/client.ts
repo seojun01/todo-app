@@ -1,6 +1,7 @@
 // 홈서버의 동기화 API(specs/002-personal-task-manager/contracts/sync-api.md)를 부르는 얇은 클라이언트.
 // 앱의 다른 기기와 똑같이 페어링해서 쿠키 토큰으로 /api/changes 를 읽고 쓴다.
 import { randomUUID } from 'node:crypto';
+import type { AskJob, AskResult } from '../../shared/ask.ts';
 import { merge } from '../../shared/merge.ts';
 import type { Project, Task } from '../../shared/task.ts';
 import type { Credentials } from './credentials.ts';
@@ -121,6 +122,16 @@ export class TodoClient {
   async push(changes: Change[]): Promise<PushResult> {
     const out = await this.call('/api/changes', { method: 'POST', body: { changes } });
     return { applied: Number(out.applied ?? 0), ignored: Number(out.ignored ?? 0), cursor: Number(out.cursor ?? 0) };
+  }
+
+  /** 대화 기능(bridge/): 답할 질문을 기다린다. 없으면 null */
+  async nextQuestion(): Promise<AskJob | null> {
+    const out = await this.call('/api/ask/next');
+    return typeof out.id === 'string' ? (out as unknown as AskJob) : null;
+  }
+
+  async sendAnswer(body: { id: string } & AskResult): Promise<void> {
+    await this.call('/api/ask/answer', { method: 'POST', body });
   }
 }
 
