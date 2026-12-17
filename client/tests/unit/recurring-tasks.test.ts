@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openTodoDb } from '../../src/store/db.ts';
+import { commit, openTodoDb } from '../../src/store/db.ts';
 import { createCtx } from '../../src/context.ts';
 import { createTaskOps } from '../../src/tasks.ts';
 import { getTask, type StoredTask } from '../../src/store/tasks.ts';
@@ -160,4 +160,35 @@ test('moveOverdueToToday: 반복 할 일의 종료 날짜가 오늘보다 앞이
   const moved = (await getTask(db, t.id)) as StoredTask;
   assert.equal(moved.dueDate, '2026-11-12');
   assert.equal(moved.recurrence!.endDate, '2026-11-12');
+});
+
+test('반복 완료는 회차마다 완료 시각과 옛 기한을 남기고, 실행 취소하면 그 기록도 빠진다', async () => {
+  const { ops, tick } = await setup();
+  const t = await addRecurring(ops, '약 먹기', '2026-11-12', daily);
+  assert.deepEqual(t.completions, []);
+  ok(await ops.toggleDone(t.id));
+  tick();
+  const two = ok(await ops.toggleDone(t.id)).task;
+  assert.deepEqual(two.completions!.map((c) => c.due), ['2026-11-12', '2026-11-13']);
+  assert.equal(two.completions![0]!.at, new Date(2026, 10, 12, 9, 0, 0).toISOString());
+  tick();
+  assert.deepEqual(ok(await ops.undoComplete()).task.completions!.map((c) => c.due), ['2026-11-12']);
+});
+
+test('완료 기록이 없던 옛 할 일도 실행 취소하면 빈 목록을 보낸다 (필드가 없으면 서버가 기록을 지킨다)', async () => {
+  const { db, ops, tick } = await setup();
+  const { completions: _omit, ...legacy } = await addRecurring(ops, '옛 할 일', '2026-11-12', daily);
+  await commit(db, { tasks: [legacy] });
+  tick();
+  assert.equal(ok(await ops.toggleDone(legacy.id)).task.completions!.length, 1);
+  tick();
+  assert.deepEqual(ok(await ops.undoComplete()).task.completions, []);
+});
+
+test('반복의 마지막 회차 완료도 기록한다', async () => {
+  const { ops } = await setup();
+  const t = await addRecurring(ops, '단기 반복', '2026-11-12', { unit: 'day', interval: 1, endDate: '2026-11-12' });
+  const last = ok(await ops.toggleDone(t.id)).task;
+  assert.equal(last.done, true);
+  assert.deepEqual(last.completions!.map((c) => c.due), ['2026-11-12']);
 });

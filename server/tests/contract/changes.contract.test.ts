@@ -326,7 +326,7 @@ test('완료 기록: 올린 그대로 내려오고, 필드 없이 올린 옛 기
   const t = mkTask({ title: '미용실', completions });
   assert.equal((await push(t)).status, 200);
   assert.deepEqual((await get(t.id)).completions, completions);
-  const { completions: _omit, ...legacy } = { ...t, title: '미용실 예약', version: '001762950896789-999998-dev' };
+  const { completions: _omit, ...legacy } = { ...t, title: '미용실 예약', version: '001762950896789-999998-dev' } as Record<string, unknown>;
   assert.equal((await push(legacy)).status, 200);
   assert.equal((await get(t.id)).title, '미용실 예약');
   assert.deepEqual((await get(t.id)).completions, completions, '옛 기기가 고쳐도 기록은 남는다');

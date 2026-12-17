@@ -4,6 +4,7 @@ import { addDays, diffDays, toDateString } from '../../shared/calendar.ts';
 import { canonicalRule, firstOccurrenceOnOrAfter, nextOccurrence } from '../../shared/recurrence.ts';
 import {
   INBOX_ID,
+  completionsOf,
   isValidTag,
   lastDateOf,
   normalizeLocation,
@@ -12,6 +13,8 @@ import {
   tagsOf,
   validateTask,
   validateTitle,
+  withCompletion,
+  withoutLastCompletion,
   type CalendarDate,
   type ClockTime,
   type FieldError,
@@ -112,6 +115,7 @@ export function createTaskOps(ctx: Ctx): TaskOps {
         reminders: [...(input.reminders ?? [])],
         tags: normalizeTags(input.tags ?? []),
         done: false,
+        completions: [],
         createdAt: ctx.now().toISOString(),
         deleted: false,
         ...stamp(),
@@ -167,9 +171,11 @@ export function createTaskOps(ctx: Ctx): TaskOps {
         // 두 기기가 같은 회차를 완료해도 레코드 하나만 남아 한 회차만 넘어간다 (FR-033).
         const next = nextOccurrence(current.recurrence, current.dueDate, toDateString(ctx.now()));
         lastCompleted = current;
-        return { ok: true, task: await save(next ? { ...base, dueDate: next, ...stamp() } : { ...base, done: true, ...stamp() }) };
+        const completions = withCompletion(current, ctx.now().toISOString());
+        return { ok: true, task: await save(next ? { ...base, completions, dueDate: next, ...stamp() } : { ...base, completions, done: true, ...stamp() }) };
       }
-      return { ok: true, task: await save({ ...base, done: !current.done, ...stamp() }) };
+      const completions = current.done ? withoutLastCompletion(current) : withCompletion(current, ctx.now().toISOString());
+      return { ok: true, task: await save({ ...base, completions, done: !current.done, ...stamp() }) };
     },
 
     async deleteTask(id) {
@@ -191,7 +197,8 @@ export function createTaskOps(ctx: Ctx): TaskOps {
       if (!lastCompleted) return null;
       const { dirty: _dirty, ...base } = lastCompleted;
       lastCompleted = null;
-      return { ok: true, task: await save({ ...base, ...stamp() }) };
+      // 옛 할 일에는 기록 필드가 없다: 빈 목록을 명시해야 서버가 방금 완료한 기록을 지운다
+      return { ok: true, task: await save({ ...base, completions: completionsOf(base), ...stamp() }) };
     },
 
     async replaceTag(from, to) {

@@ -105,14 +105,14 @@ test('editTask: 검증에 실패하면 레코드가 바뀌지 않는다', async 
   assert.deepEqual(await getTask(db, t.id), t);
 });
 
-test('toggleDone: done 만 뒤집고 version 을 새로 발급한다', async () => {
+test('toggleDone: done 과 완료 기록만 바꾸고 version 을 새로 발급한다', async () => {
   const { ops, tick } = await setup();
   const t0 = ok(await ops.addTask({ title: 'x', dueDate: '2026-11-12' })).task;
   tick();
   const t1 = ok(await ops.toggleDone(t0.id)).task;
   assert.equal(t1.done, true);
   assert.ok(t1.version > t0.version);
-  assert.deepEqual({ ...t1, done: false, version: t0.version }, t0);
+  assert.deepEqual({ ...t1, done: false, completions: [], version: t0.version }, t0);
   tick();
   const t2 = ok(await ops.toggleDone(t0.id)).task;
   assert.equal(t2.done, false);
@@ -286,4 +286,13 @@ test('addTask: 종료일이 시작보다 늦지 않거나 반복과 함께면 �
   assert.ok(!r1.ok && r1.errors[0]!.rule === 'before-due');
   const r2 = await ops.addTask({ title: 'x', dueDate: '2026-02-03', endDate: '2026-02-05', recurrence: { unit: 'day', interval: 1 } });
   assert.ok(!r2.ok && r2.errors[0]!.rule === 'recurring');
+});
+
+test('완료하면 시각을 기록하고, 완료를 취소하면 뺀다', async () => {
+  const { ops, tick } = await setup();
+  const t = ok(await ops.addTask({ title: '미용실', dueDate: '2026-11-10' })).task;
+  assert.deepEqual(t.completions, []);
+  assert.deepEqual(ok(await ops.toggleDone(t.id)).task.completions, [{ at: new Date(2026, 10, 12, 9, 0, 0).toISOString(), due: '2026-11-10' }]);
+  tick();
+  assert.deepEqual(ok(await ops.toggleDone(t.id)).task.completions, []);
 });

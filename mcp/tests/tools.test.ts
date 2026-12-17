@@ -210,6 +210,31 @@ describe('MCP 도구 (실제 서버 대상)', () => {
     assert.match(c.message, /다음 기한\(2026-11-15\)/);
   });
 
+  it('완료 기록: 완료하면 더하고 다시 열면 뺀다. 날짜는 시간대 기준이고 반복은 옛 기한이 남는다', async () => {
+    const morning = { ...s.ctx, now: () => new Date('2026-11-13T23:00:00Z') }; // 한국은 14일 오전 8시
+    const r = (await addTask(morning, { title: '미용실 가기', due_date: TODAY })) as Json;
+    assert.equal(r.added.completions, undefined, '완료한 적이 없으면 보여 주지 않는다');
+    await completeTask(morning, { id: r.added.id });
+    const find = async () => ((await searchTasks(s.ctx, { query: '미용실 가기', include_completed: true })) as Json).tasks[0];
+    assert.deepEqual((await find()).completions, [{ date: '2026-11-14', due: TODAY }]);
+    await reopenTask(morning, { id: r.added.id });
+    assert.equal((await find()).completions, undefined);
+
+    const rec = (await addTask(s.ctx, { title: '격일 운동', due_date: TODAY, recurrence: { unit: 'day', interval: 2 } })) as Json;
+    const done = (await completeTask(s.ctx, { id: rec.added.id })) as Json;
+    assert.equal(done.task.due, '2026-11-16');
+    assert.deepEqual(done.task.completions, [{ date: TODAY, due: TODAY }]);
+  });
+
+  it('완료 기록은 최근 20개까지만 보여 준다', async () => {
+    const completions = Array.from({ length: 25 }, (_, i) => ({ at: `2026-10-${String(i + 1).padStart(2, '0')}T03:00:00.000Z`, due: null }));
+    const rec = mkTask({ title: '기록 많은 일', completions });
+    await s.srv.api('/api/changes', { cookie: s.other.cookie, body: { changes: [{ type: 'task', record: rec }] } });
+    const t = ((await searchTasks(s.ctx, { query: '기록 많은 일' })) as Json).tasks[0];
+    assert.equal(t.completions.length, 20);
+    assert.equal(t.completions[19].date, '2026-10-25');
+  });
+
   it('반복이 끝나는 날을 넘기면 완료 처리한다', async () => {
     const r = (await addTask(s.ctx, { title: '오늘이 마지막', due_date: TODAY, recurrence: { unit: 'day', interval: 1, end_date: TODAY } })) as Json;
     const c = (await completeTask(s.ctx, { id: r.added.id })) as Json;

@@ -25,6 +25,8 @@ export interface ToolDef {
 const DATE = 'YYYY-MM-DD 형식의 날짜';
 const TIME = 'HH:MM (24시간) 형식의 시각. 기한 날짜가 있어야 해요';
 
+const COMPLETIONS = ' 완료한 일은 include_completed=true 로 찾으세요. completions 가 실제 완료 날짜(최근 20개, 오래된 것부터)이고, 완료했는데 completions 가 없으면 due 는 추정치예요.';
+
 const RECURRENCE = {
   type: ['object', 'null'],
   description:
@@ -52,7 +54,7 @@ export function buildTools(getCtx: () => Ctx, opts: { readOnly: boolean }): Tool
     {
       name: 'list_tasks',
       description:
-        '할 일 목록을 봅니다. 기본은 오늘 화면(기한이 지난 것 + 오늘 기한)이에요. 우선순위(1이 가장 높음)와 시각 순으로 정렬돼요. 반복 할 일은 현재 기한의 하나만 나옵니다.',
+        '할 일 목록을 봅니다. 기본은 오늘 화면(기한이 지난 것 + 오늘 기한)이에요. 우선순위(1이 가장 높음)와 시각 순으로 정렬돼요. 반복 할 일은 현재 기한의 하나만 나옵니다.' + COMPLETIONS,
       inputSchema: {
         type: 'object',
         properties: {
@@ -71,7 +73,7 @@ export function buildTools(getCtx: () => Ctx, opts: { readOnly: boolean }): Tool
     },
     {
       name: 'search_tasks',
-      description: '제목·장소나 태그에 검색어가 들어 있는 할 일을 찾습니다 (대소문자 무시).',
+      description: '제목·장소나 태그에 검색어가 들어 있는 할 일을 찾습니다 (대소문자 무시).' + COMPLETIONS,
       inputSchema: {
         type: 'object',
         properties: {

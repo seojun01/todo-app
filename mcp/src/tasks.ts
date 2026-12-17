@@ -8,6 +8,7 @@ import { remapReminders } from '../../shared/reminders.ts';
 import { compareTasks, sortOverdue } from '../../shared/sort.ts';
 import {
   INBOX_ID,
+  completionsOf,
   effectiveProjectId,
   normalizeTags,
   tagKey,
@@ -20,6 +21,8 @@ import {
   toMinutes,
   validateTask,
   validateTitle,
+  withCompletion,
+  withoutLastCompletion,
   type FieldError,
   type Priority,
   type Project,
@@ -131,17 +134,21 @@ interface Loaded {
   snap: Snapshot;
   projects: Project[];
   today: string;
+  tz: string;
 }
 
 async function load(ctx: Ctx): Promise<Loaded> {
   const snap = await ctx.client.pullAll();
-  return { snap, projects: [...snap.projects.values()], today: todayIn(ctx.tz, ctx.now()) };
+  return { snap, projects: [...snap.projects.values()], today: todayIn(ctx.tz, ctx.now()), tz: ctx.tz };
 }
 
 const projectName = (t: Task, projects: Project[]): string => {
   const id = effectiveProjectId(t, projects);
   return id === INBOX_ID ? '수신함' : (projects.find((p) => p.id === id)?.name ?? '수신함');
 };
+
+/** 조회 결과에 싣는 최근 완료 기록의 수 */
+const VIEW_COMPLETIONS = 20;
 
 function view(t: Task, L: Loaded) {
   return {
@@ -154,6 +161,7 @@ function view(t: Task, L: Loaded) {
     project: projectName(t, L.projects),
     tags: tagsOf(t),
     done: t.done,
+    ...(completionsOf(t).length > 0 ? { completions: completionsOf(t).slice(-VIEW_COMPLETIONS).map((c) => ({ date: todayIn(L.tz, new Date(c.at)), due: c.due })) } : {}),
     ...(t.recurrence ? { repeat: describeRecurrence(t.recurrence) } : {}),
     ...(t.reminders.length > 0 ? { reminders: t.reminders } : {}),
     ...(!t.done && t.dueDate !== null && t.dueDate < L.today ? { overdue: true } : {}),
@@ -314,6 +322,7 @@ export async function addTask(ctx: Ctx, a: Args): Promise<unknown> {
     reminders: (optStringList(a, 'reminders') ?? []) as ReminderKind[],
     tags: normalizeTags(optStringList(a, 'tags') ?? []),
     done: false,
+    completions: [],
     createdAt: ctx.now().toISOString(),
     deleted: false,
     version: hlc.next(),
@@ -389,15 +398,16 @@ export async function completeTask(ctx: Ctx, a: Args): Promise<unknown> {
   const current = findTask(L, reqString(a, 'id'));
   if (current.done) return { message: '이미 완료된 할 일이에요', task: view(current, L) };
   const stamp = { version: createHlc(ctx.deviceId).receive(current.version), updatedBy: ctx.deviceId };
+  const completions = withCompletion(current, ctx.now().toISOString());
   let next: Task;
   let message: string;
   if (current.recurrence && current.dueDate) {
     // 반복 할 일: 완료하면 미완료로 남은 채 기한이 다음 회차로 넘어간다 (앱과 같다)
     const nd = nextOccurrence(current.recurrence, current.dueDate, L.today);
-    next = nd ? { ...current, dueDate: nd, ...stamp } : { ...current, done: true, ...stamp };
+    next = nd ? { ...current, completions, dueDate: nd, ...stamp } : { ...current, completions, done: true, ...stamp };
     message = nd ? `반복 할 일이라 이번 회차를 완료하고 다음 기한(${nd})으로 넘겼어요` : '반복이 끝나서 완료 처리했어요';
   } else {
-    next = { ...current, done: true, ...stamp };
+    next = { ...current, completions, done: true, ...stamp };
     message = '완료했어요';
   }
   const errors = validateTask(next);
@@ -410,7 +420,7 @@ export async function reopenTask(ctx: Ctx, a: Args): Promise<unknown> {
   const L = await load(ctx);
   const current = findTask(L, reqString(a, 'id'));
   if (!current.done) return { message: '이미 완료되지 않은 할 일이에요', task: view(current, L) };
-  const next: Task = { ...current, done: false, version: createHlc(ctx.deviceId).receive(current.version), updatedBy: ctx.deviceId };
+  const next: Task = { ...current, completions: withoutLastCompletion(current), done: false, version: createHlc(ctx.deviceId).receive(current.version), updatedBy: ctx.deviceId };
   const errors = validateTask(next);
   if (errors.length) throw invalid(errors);
   await pushOne(ctx, next);
