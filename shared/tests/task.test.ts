@@ -240,7 +240,7 @@ test('태그: parseTags 는 공백·쉼표로 나누고 # 를 떼고 중복(대�
 
 // ── 빠른 추가의 #태그 (앞·끝) ──
 
-import { splitInlineTags } from '../task.ts';
+import { splitInlineTags, coversDate } from '../task.ts';
 
 test('#태그 분리: 끝에 붙여 쓴 것은 태그로 떼고 제목은 그대로 둔다', () => {
   assert.deepEqual(splitInlineTags('장보기 #집'), { title: '장보기', tags: ['집'] });
@@ -305,4 +305,16 @@ test('#태그 분리: 아주 긴 입력도 빠르게 끝난다', () => {
   splitInlineTags('#'.repeat(20000));
   splitInlineTags(`${'가 '.repeat(20000)}#집`);
   assert.ok(Date.now() - t < 500, '정규식이 폭주하지 않는다');
+});
+
+test('validateTask: endDate — 시작보다 뒤, 60일 미만, 시각·반복 없는 할 일만', () => {
+  const rule = (t: Partial<Task>) => validateTask(task({ dueDate: '2026-02-03', ...t })).map((e) => `${e.field}:${e.rule}`);
+  assert.deepEqual(rule({ endDate: '2026-02-06' }), []);
+  assert.deepEqual(rule({ endDate: null }), []);
+  assert.deepEqual(rule({ endDate: '2026-02-03' }), ['endDate:before-due']);
+  assert.deepEqual(rule({ endDate: '2026-04-05' }), ['endDate:too-long']);
+  assert.deepEqual(rule({ endDate: '2026-02-06', dueTime: '09:00' }), ['endDate:timed']);
+  assert.deepEqual(rule({ endDate: '2026-02-06', recurrence: { unit: 'day', interval: 1 } }), ['endDate:recurring']);
+  assert.deepEqual(rule({ dueDate: null, endDate: '2026-02-06' }), ['endDate:requires-dueDate']);
+  assert.ok(coversDate({ dueDate: '2026-02-03', endDate: '2026-02-06' }, '2026-02-06') && !coversDate({ dueDate: '2026-02-03', endDate: '2026-02-06' }, '2026-02-07'));
 });

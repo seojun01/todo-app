@@ -2,7 +2,8 @@
 // 날짜를 누르면 그날의 일 보기로, 달 이름을 누르면 그 달의 월 보기로 간다.
 import type { App } from '../app.ts';
 import { addDays, formatDate, monthGrid, parseDate } from '../../../shared/calendar.ts';
-import { listTasksByDueRange } from '../store/tasks.ts';
+import { lastDateOf } from '../../../shared/task.ts';
+import { listTasksOverlapping } from '../store/tasks.ts';
 import { h } from './dom.ts';
 
 const DAY_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
@@ -16,12 +17,14 @@ export interface YearOptions {
 }
 
 export async function renderYear(app: App, root: HTMLElement, o: YearOptions): Promise<void> {
-  const tasks = (await listTasksByDueRange(app.ctx.db, formatDate(o.year, 1, 1), formatDate(o.year, 12, 31))).filter((t) => !t.deleted);
+  const tasks = (await listTasksOverlapping(app.ctx.db, formatDate(o.year, 1, 1), formatDate(o.year, 12, 31))).filter((t) => !t.deleted);
   const open = new Map<string, number>(); // 날짜 → 남은 할 일 수
   const all = new Set<string>(); // 할 일이 있는 날 (완료 포함)
   for (const t of tasks) {
-    all.add(t.dueDate!);
-    if (!t.done) open.set(t.dueDate!, (open.get(t.dueDate!) ?? 0) + 1);
+    for (let d = t.dueDate!; d <= lastDateOf(t)!; d = addDays(d, 1)) {
+      all.add(d);
+      if (!t.done) open.set(d, (open.get(d) ?? 0) + 1);
+    }
   }
 
   const wrap = h('div', { class: 'year' });

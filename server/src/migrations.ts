@@ -158,6 +158,10 @@ const MIGRATIONS: Migration[] = [
   (db) => {
     db.exec(`ALTER TABLE tasks ADD COLUMN location TEXT;`);
   },
+  // v8: 여러 날에 걸친 일정의 종료일(그날 포함). 비어 있으면 하루짜리. 옛 클라이언트가 보내지 않아도 된다 (sync.ts 참고)
+  (db) => {
+    db.exec(`ALTER TABLE tasks ADD COLUMN end_date TEXT;`);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

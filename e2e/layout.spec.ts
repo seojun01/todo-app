@@ -9,7 +9,7 @@ const box = async (page: Page, selector: string) => (await page.locator(selector
 test('좁은 화면(폭 390px): 상단바 → 본문 → 하단 탭 순으로 쌓이고, 스크롤해도 하단 탭이 화면 맨 아래에 붙어 있다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 500 });
   await openApp(page);
-  await navTo(page, '캘린더'); // 세로로 긴 화면
+  await navTo(page, '설정'); // 세로로 긴 화면 (캘린더는 화면 높이에 맞춰 페이지 스크롤이 없다)
 
   const top = await box(page, '.topbar');
   const main = await box(page, '.main');

@@ -1,10 +1,11 @@
 // 화면별 조회. 모두 기기 로컬 저장소에서 계산한다 (오프라인 우선).
+import { isMultiDay } from '../../shared/calendar-bars.ts';
 import { addDays, daysInMonth, formatDate, startOfWeek } from '../../shared/calendar.ts';
 import { upcomingOccurrences } from '../../shared/recurrence.ts';
 import { sortOverdue, sortTasks } from '../../shared/sort.ts';
-import { INBOX_ID, effectiveProjectId, tagKey, tagsOf, type Task } from '../../shared/task.ts';
+import { INBOX_ID, coversDate, effectiveProjectId, lastDateOf, tagKey, tagsOf, type Task } from '../../shared/task.ts';
 import { listProjects, type StoredProject } from './store/projects.ts';
-import { listAllTasks, listTasksByDueRange, listTasksByProject, type StoredTask } from './store/tasks.ts';
+import { listAllTasks, listTasksByDueRange, listTasksByProject, listTasksOverlapping, type StoredTask } from './store/tasks.ts';
 
 export interface TodayView {
   /** 기한이 지난 미완료 (기한 날짜가 오래된 순) */
@@ -20,9 +21,9 @@ const live = (t: Task) => !t.deleted;
 export async function todayView(db: IDBDatabase, today: string): Promise<TodayView> {
   const all = (await listTasksByDueRange(db, '0001-01-01', today)).filter(live);
   return {
-    overdue: sortOverdue(all.filter((t) => !t.done && t.dueDate! < today)) as StoredTask[],
-    today: sortTasks(all.filter((t) => !t.done && t.dueDate === today)) as StoredTask[],
-    completed: sortTasks(all.filter((t) => t.done && t.dueDate === today)) as StoredTask[],
+    overdue: sortOverdue(all.filter((t) => !t.done && lastDateOf(t)! < today)) as StoredTask[],
+    today: sortTasks(all.filter((t) => !t.done && coversDate(t, today))) as StoredTask[],
+    completed: sortTasks(all.filter((t) => t.done && coversDate(t, today))) as StoredTask[],
   };
 }
 
@@ -133,11 +134,11 @@ export async function upcomingView(db: IDBDatabase, today: string, page = 0): Pr
   const weekStart = addDays(startOfWeek(today), 7 * p);
   const first = p === 0 ? today : weekStart;
   const last = addDays(weekStart, 6);
-  const all = (await listTasksByDueRange(db, first, last)).filter((t) => !t.deleted && !t.done);
+  const all = (await listTasksOverlapping(db, first, last)).filter((t) => !t.deleted && !t.done);
   const ghosts = await recurringGhosts(db, today, first, last);
   const days: UpcomingDay[] = [];
   for (let date = first; date <= last; date = addDays(date, 1)) {
-    days.push({ date, tasks: sortTasks(all.filter((t) => t.dueDate === date)) as StoredTask[], ghosts: ghosts.get(date) ?? [] });
+    days.push({ date, tasks: sortTasks(all.filter((t) => coversDate(t, date))) as StoredTask[], ghosts: ghosts.get(date) ?? [] });
   }
   return days;
 }
@@ -156,7 +157,7 @@ export interface DaySummary {
   total: number;
   remaining: number;
   allDone: boolean;
-  /** 남은(미완료) 할 일 중 앞쪽 DAY_PREVIEW_MAX 개. 그날 목록과 같은 순서(우선순위 → 시각 → 만든 순서) */
+  /** 남은(미완료) 할 일 중 앞쪽 DAY_PREVIEW_MAX 개 (며칠에 걸친 일정은 캘린더에서 막대로 그리므로 뺀다). 그날 목록과 같은 순서(우선순위 → 시각 → 만든 순서) */
   preview: DayPreviewItem[];
   /** 그 날에 오는 반복 할 일의 앞으로의 회차(가상) 중 앞쪽 DAY_PREVIEW_MAX 개. total·remaining 에는 세지 않는다 */
   repeats: DayPreviewItem[];
@@ -172,10 +173,13 @@ export async function summarizeMonth(db: IDBDatabase, year: number, month: numbe
   const from = formatDate(year, month, 1);
   const to = formatDate(year, month, daysInMonth(year, month));
   const byDate = new Map<string, StoredTask[]>();
-  for (const t of (await listTasksByDueRange(db, from, to)).filter((x) => !x.deleted)) {
-    const list = byDate.get(t.dueDate!) ?? [];
-    list.push(t);
-    byDate.set(t.dueDate!, list);
+  for (const t of (await listTasksOverlapping(db, from, to)).filter((x) => !x.deleted)) {
+    // 며칠에 걸친 일정은 걸친 날마다 센다 (이 달 안의 날만)
+    for (let d = t.dueDate! < from ? from : t.dueDate!; d <= to && d <= lastDateOf(t)!; d = addDays(d, 1)) {
+      const list = byDate.get(d) ?? [];
+      list.push(t);
+      byDate.set(d, list);
+    }
   }
   const out = new Map<string, DaySummary>();
   for (const [date, tasks] of byDate) {
@@ -184,7 +188,7 @@ export async function summarizeMonth(db: IDBDatabase, year: number, month: numbe
       total: tasks.length,
       remaining: open.length,
       allDone: tasks.length > 0 && open.length === 0,
-      preview: open.slice(0, DAY_PREVIEW_MAX).map((t) => ({ title: t.title, priority: t.priority, time: t.dueTime })),
+      preview: open.filter((t) => !isMultiDay(t)).slice(0, DAY_PREVIEW_MAX).map((t) => ({ title: t.title, priority: t.priority, time: t.dueTime })),
       repeats: [],
       repeatCount: 0,
     });
@@ -201,7 +205,7 @@ export async function summarizeMonth(db: IDBDatabase, year: number, month: numbe
 
 /** 한 날짜의 할 일: 미완료와 완료 */
 export async function dayTasks(db: IDBDatabase, date: string): Promise<{ open: StoredTask[]; completed: StoredTask[] }> {
-  const all = (await listTasksByDueRange(db, date, date)).filter((t) => !t.deleted);
+  const all = (await listTasksOverlapping(db, date, date)).filter((t) => !t.deleted);
   return {
     open: sortTasks(all.filter((t) => !t.done)) as StoredTask[],
     completed: sortTasks(all.filter((t) => t.done)) as StoredTask[],

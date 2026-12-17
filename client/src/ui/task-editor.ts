@@ -1,6 +1,6 @@
 // 할 일 추가·수정 시트: 제목·기한·시각·반복·알림·프로젝트·태그·우선순위.
 import type { App } from '../app.ts';
-import { INBOX_ID, MAX_LOCATION, MAX_TAG, MAX_TAGS, MAX_TITLE, durationOf, locationOf, fromMinutes, isValidTime, toMinutes, effectiveProjectId, parseTags, tagKey, tagsOf, type FieldError, type Priority } from '../../../shared/task.ts';
+import { INBOX_ID, MAX_LOCATION, MAX_SPAN_DAYS, MAX_TAG, MAX_TAGS, MAX_TITLE, durationOf, locationOf, fromMinutes, isValidTime, toMinutes, effectiveProjectId, parseTags, tagKey, tagsOf, type FieldError, type Priority } from '../../../shared/task.ts';
 import { listProjects } from '../store/projects.ts';
 import { tagSummaries } from '../views.ts';
 import { createRecurrenceField } from './recurrence-field.ts';
@@ -18,7 +18,7 @@ export interface EditorOptions {
   opener?: HTMLElement | null;
 }
 
-const FIELD_LABELS: Record<string, string> = { title: '제목', dueDate: '기한', dueTime: '기한 시각', durationMin: '길이', location: '장소', reminders: '알림', priority: '우선순위', tags: '태그' };
+const FIELD_LABELS: Record<string, string> = { title: '제목', dueDate: '기한', endDate: '종료일', dueTime: '기한 시각', durationMin: '길이', location: '장소', reminders: '알림', priority: '우선순위', tags: '태그' };
 
 /** 길이 선택지(분). 이 밖의 값(캘린더에서 끌어 늘린 길이)은 그 값이 선택지에 더해진다. */
 const DURATION_CHOICES = [15, 30, 45, 60, 90, 120, 180, 240];
@@ -36,6 +36,13 @@ export function describeErrors(errors: FieldError[]): string {
   const e = errors[0]!;
   if (e.field === 'title' && e.rule === 'empty') return '제목을 입력해 주세요.';
   if (e.field === 'title' && e.rule === 'length') return `제목은 ${MAX_TITLE}자까지 입력할 수 있어요.`;
+  if (e.field === 'endDate') {
+    if (e.rule === 'before-due') return '종료일은 시작 날짜보다 뒤여야 해요. 하루짜리면 종료일을 비워 두세요.';
+    if (e.rule === 'too-long') return `일정은 최대 ${MAX_SPAN_DAYS}일까지 이어서 등록할 수 있어요.`;
+    if (e.rule === 'timed') return '며칠에 걸친 일정에는 시각을 정할 수 없어요. 시각을 없애거나 종료일을 비우세요.';
+    if (e.rule === 'recurring') return '반복 일정은 며칠에 걸쳐 등록할 수 없어요. 반복을 없애거나 종료일을 비우세요.';
+    return '종료일이 올바르지 않아요. 시작 날짜를 먼저 정하세요.';
+  }
   if (e.field === 'dueDate') return '기한 날짜가 올바르지 않아요.';
   if (e.field === 'dueTime') return '기한 시각이 올바르지 않아요. 시각은 기한이 있어야 정할 수 있어요.';
   if (e.field === 'durationMin') {
@@ -78,6 +85,12 @@ export async function openTaskEditor(app: App, opts: EditorOptions = {}): Promis
   titleInput.value = task?.title ?? '';
   const dateInput = h('input', { type: 'date', id: 'editor-date' });
   dateInput.value = task ? (task.dueDate ?? '') : (opts.defaults?.dueDate ?? '');
+  const endDateInput = h('input', { type: 'date', id: 'editor-end-date' });
+  endDateInput.value = task?.endDate ?? '';
+  // 시작 날짜를 늦추면 종료일이 시작보다 앞서지 않게 끌어 준다
+  dateInput.addEventListener('change', () => {
+    if (endDateInput.value !== '' && dateInput.value !== '' && endDateInput.value <= dateInput.value) endDateInput.value = '';
+  });
   // 소속 프로젝트: 삭제되었거나 없는 프로젝트의 할 일은 수신함으로 보인다
   const initialProject = task ? effectiveProjectId(task, allProjects) : liveProjects.some((p) => p.id === opts.defaults?.projectId) ? opts.defaults!.projectId! : INBOX_ID;
   const projectSelect = h(
@@ -234,6 +247,7 @@ export async function openTaskEditor(app: App, opts: EditorOptions = {}): Promis
     h('h2', { id: 'editor-heading' }, heading),
     h('div', { class: 'field' }, h('label', { for: 'editor-title' }, '제목'), titleInput, hint),
     h('div', { class: 'field' }, h('label', { for: 'editor-date' }, '기한'), h('div', { class: 'row' }, dateInput, clearDate)),
+    h('div', { class: 'field' }, h('label', { for: 'editor-end-date' }, '종료일 (며칠에 걸친 일정일 때)'), endDateInput),
     reminder.timeElement,
     endField,
     durationField,
@@ -277,6 +291,7 @@ export async function openTaskEditor(app: App, opts: EditorOptions = {}): Promis
     try {
       const dueDate = dateInput.value === '' ? null : dateInput.value;
       const dueTime = reminder.readTime();
+      const endDate = dueDate !== null && endDateInput.value !== '' ? endDateInput.value : null;
       const endD = endDuration();
       if (dueTime !== null && endInput.value !== '' && (endD === null || endD < 5)) {
         errorBox.textContent = '끝 시각은 시작 시각보다 5분 이상 뒤여야 해요. 자정을 넘기는 일정은 만들 수 없어요.';
@@ -292,8 +307,8 @@ export async function openTaskEditor(app: App, opts: EditorOptions = {}): Promis
       const tags = parseTags(tagsInput.value);
       const priority = Number(form.querySelector<HTMLInputElement>('input[name="editor-priority"]:checked')?.value ?? 4) as Priority;
       const result = editing
-        ? await app.tasks.editTask(task.id, { title: titleInput.value, dueDate, dueTime, durationMin, location, reminders, priority, recurrence, tags, ...(projectId !== initialProject ? { projectId } : {}) })
-        : await app.tasks.addTask({ title: titleInput.value, dueDate, dueTime, durationMin, location, reminders, projectId, priority, recurrence, tags });
+        ? await app.tasks.editTask(task.id, { title: titleInput.value, dueDate, endDate, dueTime, durationMin, location, reminders, priority, recurrence, tags, ...(projectId !== initialProject ? { projectId } : {}) })
+        : await app.tasks.addTask({ title: titleInput.value, dueDate, endDate, dueTime, durationMin, location, reminders, projectId, priority, recurrence, tags });
       if (!result.ok) {
         errorBox.textContent = describeErrors(result.errors);
         errorBox.hidden = false;

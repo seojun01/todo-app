@@ -216,10 +216,12 @@ test('미리보기가 있는 넓은 화면의 캘린더에 WCAG 2.1 AA 위반이
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
 });
 
-test('사이드바: 캘린더를 아래로 스크롤해도 왼쪽 메뉴가 처음부터 끝까지 다 보인다', async ({ page }) => {
+test('사이드바: 긴 화면(설정)을 아래로 스크롤해도 왼쪽 메뉴가 처음부터 끝까지 다 보인다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 640 });
   await openApp(page);
-  await navTo(page, '캘린더');
+  // 캘린더는 화면 높이에 맞춰 페이지 스크롤이 없으므로, 할 일이 많아 세로로 긴 수신함을 쓴다
+  await navTo(page, '수신함');
+  for (let i = 1; i <= 14; i++) await quickAdd(page, `긴 목록 ${i}`);
   const nav = page.getByRole('navigation', { name: '주 메뉴' });
   const first = nav.getByRole('link', { name: '오늘', exact: true });
   const last = nav.getByRole('link', { name: '설정', exact: true });

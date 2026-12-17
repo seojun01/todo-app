@@ -1,10 +1,11 @@
 // 할 일 도메인 연산. 검증은 shared/task.ts, 버전은 HLC, 저장은 IndexedDB.
 // 저장 트랜잭션이 complete 되기 전에는 성공을 돌려주지 않는다 (FR-011). 저장 실패는 reject 한다.
-import { addDays, toDateString } from '../../shared/calendar.ts';
+import { addDays, diffDays, toDateString } from '../../shared/calendar.ts';
 import { canonicalRule, firstOccurrenceOnOrAfter, nextOccurrence } from '../../shared/recurrence.ts';
 import {
   INBOX_ID,
   isValidTag,
+  lastDateOf,
   normalizeLocation,
   normalizeTags,
   tagKey,
@@ -30,6 +31,7 @@ export interface AddInput {
   dueDate?: CalendarDate | null;
   dueTime?: ClockTime | null;
   durationMin?: number | null;
+  endDate?: CalendarDate | null;
   location?: string | null;
   projectId?: string;
   priority?: Priority;
@@ -39,7 +41,7 @@ export interface AddInput {
 }
 
 export type EditChanges = Partial<
-  Pick<Task, 'title' | 'dueDate' | 'dueTime' | 'durationMin' | 'location' | 'projectId' | 'priority' | 'recurrence' | 'reminders' | 'tags' | 'sortKey'>
+  Pick<Task, 'title' | 'dueDate' | 'dueTime' | 'durationMin' | 'endDate' | 'location' | 'projectId' | 'priority' | 'recurrence' | 'reminders' | 'tags' | 'sortKey'>
 >;
 
 /** 태그를 일괄로 바꾸기 전의 한 할 일의 태그 (되돌리기용) */
@@ -102,6 +104,7 @@ export function createTaskOps(ctx: Ctx): TaskOps {
         dueDate,
         dueTime: input.dueTime ?? null,
         durationMin: input.dueTime ? (input.durationMin ?? null) : null,
+        endDate: input.endDate ?? null,
         location: normalizeLocation(input.location),
         projectId: input.projectId ?? INBOX_ID,
         priority: input.priority ?? 4,
@@ -135,7 +138,13 @@ export function createTaskOps(ctx: Ctx): TaskOps {
         candidate.dueTime = null;
         candidate.recurrence = null;
         candidate.reminders = [];
+        candidate.endDate = null;
+      } else if (changes.dueDate !== undefined && current.dueDate && current.endDate && !('endDate' in changes)) {
+        // 기한만 옮기면 종료일도 같은 만큼 옮긴다 (캘린더에서 끌어 옮길 때 기간이 유지된다)
+        candidate.endDate = addDays(current.endDate, diffDays(current.dueDate, changes.dueDate));
       }
+      // 시각을 정하거나 반복을 걸면 하루짜리가 된다 (명시적으로 종료일을 넘긴 경우는 검증이 거절한다)
+      if (candidate.endDate && !('endDate' in changes) && (candidate.dueTime !== null || candidate.recurrence !== null)) candidate.endDate = null;
       // 시각이 없으면 길이도 없다 (시각 없음으로 바꾸거나 기한을 없앨 때)
       if (candidate.dueTime === null) candidate.durationMin = null;
       // 반복을 지정하거나 규칙을 바꾸면 기한을 규칙에 맞는 첫 날짜로 맞춘다 (FR-017).
@@ -220,14 +229,14 @@ export function createTaskOps(ctx: Ctx): TaskOps {
     },
 
     async moveOverdueToToday(today) {
-      const overdue = (await listTasksByDueRange(ctx.db, '0001-01-01', addDays(today, -1))).filter((t) => !t.done && !t.deleted);
+      const overdue = (await listTasksByDueRange(ctx.db, '0001-01-01', addDays(today, -1))).filter((t) => !t.done && !t.deleted && lastDateOf(t)! < today);
       if (overdue.length === 0) return 0;
       const moved: StoredTask[] = overdue.map((t) => {
         const { dirty: _dirty, ...base } = t;
         // 반복의 종료 날짜가 오늘보다 앞이면 종료 날짜도 오늘로 맞춘다 (종료 날짜는 기한보다 빠를 수 없다)
         const recurrence =
           base.recurrence?.endDate && base.recurrence.endDate < today ? { ...base.recurrence, endDate: today } : base.recurrence;
-        return { ...base, dueDate: today, recurrence, ...stamp(), dirty: 1 };
+        return { ...base, dueDate: today, endDate: null, recurrence, ...stamp(), dirty: 1 };
       });
       for (const t of moved) {
         const errors = validateTask(t);

@@ -1,6 +1,6 @@
 // Task / Project / Settings 타입과 검증 규칙. 서버와 클라이언트가 같은 코드로 검증한다.
 import { isValidSortKey } from './order.ts';
-import { daysInMonth } from './calendar.ts';
+import { daysInMonth, diffDays } from './calendar.ts';
 
 export type CalendarDate = string; // YYYY-MM-DD
 export type ClockTime = string; // HH:MM (24시간, 그 기기의 현지 시각)
@@ -31,6 +31,8 @@ export interface Task {
   title: string;
   dueDate: CalendarDate | null;
   dueTime: ClockTime | null;
+  /** 여러 날에 걸친 일정의 마지막 날(그날 포함). 없으면 하루짜리. 시각이 없고 반복이 아닌 할 일에만 쓴다. 옛 데이터에는 없다 — 읽을 때는 lastDateOf() 를 쓴다 */
+  endDate?: CalendarDate | null;
   /** 시각이 있는 할 일의 길이(분). 캘린더에서 시작 시각부터 이 길이만큼의 블록으로 그린다. 옛 데이터에는 없다 — 읽을 때는 durationOf() 를 쓴다 */
   durationMin?: number | null;
   /** 장소. 옛 데이터·옛 기기에는 없다 — 읽을 때는 locationOf() 를 쓴다 */
@@ -87,6 +89,8 @@ export const MAX_DURATION = 1439;
 export const DEFAULT_DURATION = 60;
 export const MAX_PROJECT_NAME = 50;
 /** 태그 하나의 길이(코드 포인트)와 할 일 하나에 붙일 수 있는 개수 */
+/** 여러 날 일정의 최대 길이(일). 날짜 범위 조회가 시작일 기준 인덱스라 이만큼 앞에서부터 찾는다 */
+export const MAX_SPAN_DAYS = 60;
 export const MAX_LOCATION = 200;
 export const MAX_TAG = 30;
 export const MAX_TAGS = 10;
@@ -97,6 +101,12 @@ export const tagKey = (tag: string): string => tag.toLowerCase();
 /** 태그 하나의 형식: 공백·쉼표·# 없이 1~30자 */
 export const isValidTag = (tag: unknown): tag is string =>
   typeof tag === 'string' && /^[^\s,#]+$/u.test(tag) && [...tag].length <= MAX_TAG;
+
+/** 할 일이 걸친 마지막 날 (하루짜리면 기한). 기한이 없으면 null */
+export const lastDateOf = (t: Pick<Task, 'dueDate' | 'endDate'>): CalendarDate | null => t.endDate ?? t.dueDate;
+
+/** 그 날짜가 할 일이 걸친 기간(기한~종료일) 안인가 */
+export const coversDate = (t: Pick<Task, 'dueDate' | 'endDate'>, date: CalendarDate): boolean => t.dueDate !== null && t.dueDate <= date && date <= (t.endDate ?? t.dueDate);
 
 /** 옛 데이터에는 durationMin 이 없다 */
 export const durationOf = (t: Pick<Task, 'durationMin'>): number | null => t.durationMin ?? null;
@@ -241,6 +251,15 @@ export function validateTask(t: Task): FieldError[] {
   if (t.dueDate !== null && !isValidDate(t.dueDate)) add('dueDate', 'format');
   if (t.dueTime !== null && !isValidTime(t.dueTime)) add('dueTime', 'format');
   if (t.dueDate === null && t.dueTime !== null) add('dueTime', 'requires-dueDate');
+
+  if (t.endDate !== undefined && t.endDate !== null) {
+    if (!isValidDate(t.endDate)) add('endDate', 'format');
+    else if (t.dueDate === null) add('endDate', 'requires-dueDate');
+    else if (t.endDate <= t.dueDate) add('endDate', 'before-due'); // 하루짜리는 endDate 를 비운다
+    else if (diffDays(t.dueDate, t.endDate) >= MAX_SPAN_DAYS) add('endDate', 'too-long');
+    else if (t.dueTime !== null) add('endDate', 'timed');
+    else if (t.recurrence !== null) add('endDate', 'recurring');
+  }
 
   if (t.durationMin !== undefined && t.durationMin !== null) {
     if (!Number.isInteger(t.durationMin) || t.durationMin < MIN_DURATION || t.durationMin > MAX_DURATION) add('durationMin', 'range');

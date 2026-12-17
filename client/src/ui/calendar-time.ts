@@ -3,11 +3,11 @@
 import type { App } from '../app.ts';
 import { addDays, parseDate, startOfWeek, weekday } from '../../../shared/calendar.ts';
 import { layoutSpans, spanEnd, type TimeSpan } from '../../../shared/calendar-layout.ts';
-import { DEFAULT_DURATION, durationOf, locationOf, toMinutes } from '../../../shared/task.ts';
+import { DEFAULT_DURATION, coversDate, durationOf, locationOf, toMinutes } from '../../../shared/task.ts';
 import { sortTasks } from '../../../shared/sort.ts';
 import { dayName, formatLong, formatRange } from '../format.ts';
 import { eventMinutesOn, eventsByDate, loadEvents, safeColor, wholeDay, type CalendarEvent } from '../gcal-events.ts';
-import { listTasksByDueRange, type StoredTask } from '../store/tasks.ts';
+import { listTasksOverlapping, type StoredTask } from '../store/tasks.ts';
 import { projectLabels, recurringGhosts, type ProjectLabel } from '../views.ts';
 import { h } from './dom.ts';
 import { openTaskEditor } from './task-editor.ts';
@@ -59,12 +59,15 @@ type Item =
   | { kind: 'task' | 'ghost'; id: string; task: StoredTask; start: number; end: number }
   | { kind: 'event'; id: string; event: CalendarEvent; start: number; end: number };
 
+/** 주 보기에서 하루 종일 줄의 한 칸에 보여 주는 칩의 최대 개수 */
+const ALLDAY_MAX = 3;
+
 export async function renderTimeGrid(app: App, root: HTMLElement, o: TimeGridOptions): Promise<void> {
   const days = renderedDays(o.mode, o.sel);
   const multi = o.mode === 'week';
   const from = days[0]!;
   const to = days[days.length - 1]!;
-  const tasks = (await listTasksByDueRange(app.ctx.db, from, to)).filter((t) => !t.deleted);
+  const tasks = (await listTasksOverlapping(app.ctx.db, from, to)).filter((t) => !t.deleted);
   const ghosts = await recurringGhosts(app.ctx.db, o.today, from, to);
   const labels = await projectLabels(app.ctx.db);
   const events = eventsByDate(await loadEvents(app, from, to), from, to);
@@ -127,31 +130,45 @@ export async function renderTimeGrid(app: App, root: HTMLElement, o: TimeGridOpt
 
   for (const date of days) {
     // 그날의 항목을 모은다
-    const dayTasks = sortTasks(tasks.filter((t) => t.dueDate === date)) as StoredTask[];
+    const dayTasks = sortTasks(tasks.filter((t) => coversDate(t, date))) as StoredTask[];
     const items: Item[] = [];
     const weekStartCls = multi && weekday(date) === 0 ? ' tg-week-start' : '';
     const alldayCell = h('div', { class: `tg-allday-cell${weekStartCls}`, 'data-date': date });
+    const alldayEls: HTMLElement[] = []; // 하루 종일 줄에 넣을 칩들 (주 보기에서는 ALLDAY_MAX 개까지만 보인다)
     for (const t of dayTasks) {
       if (t.dueTime) {
         const start = toMinutes(t.dueTime);
         items.push({ kind: 'task', id: `t:${t.id}`, task: t, start, end: spanEnd(start, durationOf(t) ?? DEFAULT_DURATION) });
-      } else alldayCell.appendChild(chipFor('task', t));
+      } else alldayEls.push(chipFor('task', t));
     }
     for (const t of ghosts.get(date) ?? []) {
       if (t.dueTime) {
         const start = toMinutes(t.dueTime);
         items.push({ kind: 'ghost', id: `g:${t.id}`, task: t, start, end: spanEnd(start, durationOf(t) ?? DEFAULT_DURATION) });
-      } else alldayCell.appendChild(chipFor('ghost', t));
+      } else alldayEls.push(chipFor('ghost', t));
     }
     for (const e of events.get(date) ?? []) {
       const span = eventMinutesOn(e, date);
       if (span) items.push({ kind: 'event', id: `e:${e.id}`, event: e, ...span });
       else if (wholeDay(e, date)) {
         const color = safeColor(e.color);
-        alldayCell.appendChild(
+        alldayEls.push(
           h('div', { class: 'tg-chip tg-event', ...(color ? { style: `--ev: ${color}` } : {}) }, h('span', {}, e.title), h('span', { class: 'sr-only' }, ` (${e.calendarName} 일정, 종일)`)),
         );
       }
+    }
+    // 칩이 많으면 시간 격자가 눌리지 않게 앞쪽만 보이고 나머지는 "+n개" 로 줄인다 (누르면 그날의 일 보기)
+    const hiddenCount = multi ? Math.max(0, alldayEls.length - ALLDAY_MAX) : 0;
+    alldayCell.append(...alldayEls.slice(0, alldayEls.length - hiddenCount));
+    if (hiddenCount > 0) {
+      alldayCell.appendChild(
+        h(
+          'button',
+          { type: 'button', class: 'tg-more', 'data-key': `tg-more:${date}`, title: `${formatLong(date)}에는 일정 ${hiddenCount}개가 더 있어요. 눌러서 그날을 펼쳐 보세요`, onclick: () => o.onPickDay(date) },
+          h('span', { 'aria-hidden': 'true' }, `+${hiddenCount}개`),
+          h('span', { class: 'sr-only' }, `${formatLong(date)} 일정 ${hiddenCount}개 더 보기`),
+        ),
+      );
     }
     allday.appendChild(alldayCell);
 

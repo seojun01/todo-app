@@ -1,7 +1,9 @@
 // 월간 캘린더: 날짜별 남은 개수·"모두 완료" 표시, 날짜 선택, 키보드 이동 (FR-005, FR-037)
 import type { App, ViewRenderer } from '../app.ts';
 import { addDays, addMonths, monthGrid, parseDate, startOfWeek } from '../../../shared/calendar.ts';
+import { layoutWeekBars, isMultiDay, type BarSegment } from '../../../shared/calendar-bars.ts';
 import { formatLong } from '../format.ts';
+import { listTasksOverlapping, type StoredTask } from '../store/tasks.ts';
 import { eventShortTime, eventsByDate, loadEvents, safeColor } from '../gcal-events.ts';
 import { DAY_PREVIEW_MAX, dayTasks, projectLabels, recurringGhosts, summarizeMonth } from '../views.ts';
 import { h } from './dom.ts';
@@ -170,6 +172,13 @@ async function renderMonth(app: App, root: HTMLElement, today: string, sel: stri
   // 구글 캘린더에서 불러온 일정 (불러오기를 켜지 않았거나 실패하면 비어 있다)
   const eventMap = eventsByDate(await loadEvents(app, gridDates[0]!, gridDates[gridDates.length - 1]!), gridDates[0]!, gridDates[gridDates.length - 1]!);
 
+  // 며칠에 걸친 일정: 주마다 줄에 배치해 칸을 가로질러 이어진 막대로 그린다 (칸 하나에 BAR_LANES 줄까지)
+  const BAR_LANES = 2;
+  const multi = (await listTasksOverlapping(app.ctx.db, gridDates[0]!, gridDates[gridDates.length - 1]!)).filter((t) => !t.deleted && isMultiDay(t));
+  const labels = await projectLabels(app.ctx.db);
+  const weekSegs = new Map<string, BarSegment<StoredTask>[]>(); // 주의 첫 날 → 그 주의 막대들
+  for (let i = 0; i < gridDates.length; i += 7) weekSegs.set(gridDates[i]!, layoutWeekBars(multi, gridDates[i]!));
+
   async function select(date: string, focus = false): Promise<void> {
     selected = date;
     await app.refresh();
@@ -192,7 +201,7 @@ async function renderMonth(app: App, root: HTMLElement, today: string, sel: stri
     { class: 'cal-grid', role: 'row' },
     ...DAY_SHORT.map((d, i) => h('div', { class: 'cal-head', role: 'columnheader', 'aria-label': DAY_LONG[i] }, d)),
   );
-  const cells = gridDates.map((date) => {
+  const cells = gridDates.map((date, idx) => {
     const { m: cm, d } = parseDate(date);
     const inMonth = cm === m;
     const s = inMonth ? summary.get(date) : undefined;
@@ -202,11 +211,16 @@ async function renderMonth(app: App, root: HTMLElement, today: string, sel: stri
     let spoken = ' 일';
     const label = (p: { title: string; time: string | null }) => (p.time ? `${p.time} ${p.title}` : p.title);
     // 칸 안 미리보기는 구글 일정 → 실제 할 일 → 반복 예정 순으로 한 칸에 최대 DAY_PREVIEW_MAX 줄을 나눠 쓴다
-    const shownEv = evs.slice(0, DAY_PREVIEW_MAX);
-    const roomReal = DAY_PREVIEW_MAX - shownEv.length;
+    // 이 칸을 지나는 막대 (줄 BAR_LANES 를 넘는 것은 그리지 않고 "+n개" 에 센다)
+    const covering = (weekSegs.get(gridDates[idx - (idx % 7)]!) ?? []).filter((sg) => sg.from <= date && date <= sg.to);
+    const drawn = covering.filter((sg) => sg.lane < BAR_LANES);
+    const laneCount = drawn.reduce((n, sg) => Math.max(n, sg.lane + 1), 0);
+    const drawnOpen = drawn.filter((sg) => !sg.task.done);
+    const shownEv = evs.slice(0, Math.max(0, DAY_PREVIEW_MAX - laneCount));
+    const roomReal = Math.max(0, DAY_PREVIEW_MAX - laneCount - shownEv.length);
     const shownReal = (s?.preview ?? []).slice(0, roomReal);
     const shownRepeats = (s?.repeats ?? []).slice(0, roomReal - shownReal.length);
-    const hidden = evs.length + (s ? s.remaining + s.repeatCount : 0) - shownEv.length - shownReal.length - shownRepeats.length;
+    const hidden = evs.length + (s ? s.remaining - drawnOpen.length + s.repeatCount : 0) - shownEv.length - shownReal.length - shownRepeats.length;
     const evLabel = (e: (typeof evs)[number]) => {
       const t = eventShortTime(e, date);
       return t ? `${t} ${e.title}` : e.title;
@@ -218,8 +232,9 @@ async function renderMonth(app: App, root: HTMLElement, today: string, sel: stri
     if (s?.allDone) spoken += ', 모두 완료';
     else if (s && s.remaining > 0) {
       // 칸 안에 보이는 미리보기 글자도 이름에 들어 있어야 한다(WCAG 2.5.3)
-      const shown = s.preview.map(label).join(', ');
-      const more = s.remaining - s.preview.length;
+      const shownList = [...drawnOpen.map((sg) => sg.task.title), ...s.preview.map(label)];
+      const shown = shownList.join(', ');
+      const more = s.remaining - shownList.length;
       spoken += `, 남은 할 일 ${s.remaining}개: ${shown}${more > 0 ? ` 외 ${more}개` : ''}`;
     }
     if (s && s.repeatCount > 0) {
@@ -247,10 +262,17 @@ async function renderMonth(app: App, root: HTMLElement, today: string, sel: stri
           ? h('span', { class: 'cal-badge', 'aria-hidden': 'true' }, String(s.remaining))
           : null,
       // 칸 안의 할 일 미리보기 (넓은 화면에서만 보인다)
-      shownEv.length + shownReal.length + shownRepeats.length > 0
+      laneCount + shownEv.length + shownReal.length + shownRepeats.length > 0
         ? h(
             'span',
             { class: 'cal-preview', 'aria-hidden': 'true' },
+            ...Array.from({ length: laneCount }, (_, lane) => {
+              const sg = drawn.find((x) => x.lane === lane);
+              if (!sg) return h('span', { class: 'cal-bar cal-bar-gap' });
+              const first = date === sg.from;
+              const cls = `cal-bar${first && !sg.continuesBefore ? ' bar-start' : ''}${date === sg.to && !sg.continuesAfter ? ' bar-end' : ''}${idx % 7 === 0 ? ' wk-first' : ''}${idx % 7 === 6 ? ' wk-last' : ''}${sg.task.done ? ' done' : ''}`;
+              return h('span', { class: cls, 'data-color': (labels.get(sg.task.projectId) ?? labels.get('inbox')!).color }, first ? sg.task.title : '');
+            }),
             ...shownEv.map((e) => h('span', { class: 'cal-item cal-event', ...(safeColor(e.color) ? { style: `--ev: ${safeColor(e.color)}` } : {}) }, evLabel(e))),
             ...shownReal.map((p) => h('span', { class: 'cal-item', 'data-priority': String(p.priority) }, p.time ? `${p.time} ${p.title}` : p.title)),
             ...shownRepeats.map((p) => h('span', { class: 'cal-item cal-ghost', 'data-priority': String(p.priority) }, `↻ ${p.time ? `${p.time} ` : ''}${p.title}`)),

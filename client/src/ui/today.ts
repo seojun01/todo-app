@@ -15,8 +15,10 @@ export const renderToday: ViewRenderer = async (app, root) => {
 
   root.appendChild(h('div', { class: 'view-header' }, h('h2', {}, '오늘'), h('p', { class: 'view-sub' }, formatLong(today))));
   const { done, total, left } = todayProgress(v);
+  // 진행률·구글 일정·완료됨은 맨 끝의 .today-side 에 모은다: 넓은 화면에서는 오른쪽 패널, 좁은 화면에서는 CSS 가 예전 순서로 풀어 놓는다
+  const side = h('div', { class: 'today-side' });
   if (left > 0 || v.completed.length > 0) {
-    root.appendChild(
+    side.appendChild(
       h(
         'div',
         { class: 'today-summary' },
@@ -28,7 +30,7 @@ export const renderToday: ViewRenderer = async (app, root) => {
   }
   // 오늘의 구글 캘린더 일정 (불러오기를 켜지 않았거나 실패하면 없다)
   const todayEvents = renderEventList(eventsByDate(await loadEvents(app, today, today), today, today).get(today) ?? [], today);
-  if (todayEvents) root.appendChild(todayEvents);
+  if (todayEvents) side.appendChild(todayEvents);
   root.appendChild(renderQuickAdd(app, { dueDate: today, keepKey: 'today' }));
 
   if (v.overdue.length > 0) {
@@ -84,5 +86,6 @@ export const renderToday: ViewRenderer = async (app, root) => {
   }
 
   const completed = renderCompleted(app, v.completed, rowOpts);
-  if (completed) root.appendChild(completed);
+  if (completed) side.appendChild(completed);
+  if (side.childElementCount > 0) root.appendChild(side); // DOM 순서 = Tab 순서: 입력줄과 목록 다음에 온다
 };

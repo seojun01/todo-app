@@ -1,6 +1,6 @@
 # Data Model: 개인용 할 일 관리 앱
 
-**Feature**: `002-personal-task-manager` | **Date**: 2026-11-12 | **근거**: [spec.md](./spec.md) Key Entities, [research.md](./research.md) R6·R9~R13
+**Feature**: `002-personal-task-manager` | **Date**: 2026-11-12 | **근거**: [spec.md](Note/4.%20Archive/todo-app/specs/002-personal-task-manager/spec.md) Key Entities, [research.md](Note/4.%20Archive/todo-app/specs/002-personal-task-manager/research.md) R6·R9~R13
 
 ## 공통 타입
 
@@ -55,7 +55,7 @@
 ```
 
 - undo는 툼스톤을 `deleted=false`로 되돌리며 새 `version`을 붙인다. 반복 할 일의 완료 undo는 이전 `dueDate`와 `reminders`를 그대로 복원한다(되돌릴 값은 메모리에 보관).
-- 정렬: [research R12](./research.md)의 규칙(`shared/sort.ts`).
+- 정렬: [research R12](Note/4.%20Archive/todo-app/specs/002-personal-task-manager/research.md)의 규칙(`shared/sort.ts`).
 
 ## Recurrence (반복 규칙, Task에 내장)
 
@@ -69,7 +69,7 @@
 ```
 
 - `unit`별로 위 필수 필드만 허용한다. 처음 지정할 때 `weekdays`/`dayOfMonth`/`month`의 기본값은 `dueDate`에서 가져온다(예: 11/20 → 매월 20일).
-- 다음 회차 계산은 [research R10](./research.md)의 `nextOccurrence`.
+- 다음 회차 계산은 [research R10](Note/4.%20Archive/todo-app/specs/002-personal-task-manager/research.md)의 `nextOccurrence`.
 
 ## ReminderKind
 

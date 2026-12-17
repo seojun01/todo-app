@@ -1,7 +1,7 @@
 # Contract: 동기화·푸시 HTTP API
 
 **Base URL**: `https://todo.home.arpa` (Caddy가 TLS를 처리하고 `/api/*`를 Node 서버 `127.0.0.1:8080`으로 넘김)
-**형식**: JSON (UTF-8). 타입 정의는 [data-model.md](../data-model.md)를 따른다.
+**형식**: JSON (UTF-8). 타입 정의는 [data-model.md](Note/4.%20Archive/todo-app/specs/002-personal-task-manager/data-model.md)를 따른다.
 
 ## 공통 규칙
 

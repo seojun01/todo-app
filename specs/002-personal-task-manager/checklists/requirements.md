@@ -2,7 +2,7 @@
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-11-12
-**Feature**: [spec.md](../spec.md)
+**Feature**: [spec.md](Note/4.%20Archive/todo-app/specs/002-personal-task-manager/spec.md)
 
 ## Content Quality
 

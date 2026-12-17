@@ -3,7 +3,7 @@ import type { App } from '../app.ts';
 import { formatShort, formatTime } from '../format.ts';
 import { describeRecurrence } from '../../../shared/recurrence.ts';
 import { REMINDER_LABELS } from '../../../shared/reminders.ts';
-import { INBOX_ID, MAX_TITLE, locationOf, splitInlineTags, tagsOf } from '../../../shared/task.ts';
+import { INBOX_ID, MAX_TITLE, lastDateOf, locationOf, splitInlineTags, tagsOf } from '../../../shared/task.ts';
 import type { ProjectLabel } from '../views.ts';
 import type { StoredTask } from '../store/tasks.ts';
 import { h } from './dom.ts';
@@ -55,10 +55,11 @@ function buildMeta(t: StoredTask, opts: RowOptions, withDate = true): (Node | st
       ),
     );
   }
-  const overdue = t.dueDate !== null && !t.done && t.dueDate < opts.today;
+  const overdue = t.dueDate !== null && !t.done && lastDateOf(t)! < opts.today; // 며칠에 걸친 일정은 끝난 뒤에야 기한 지남
   if (withDate && t.dueDate && (opts.showDate || overdue)) {
     meta.push(h('span', { class: `chip${overdue ? ' overdue' : ''}` }, formatShort(t.dueDate)));
   }
+  if (t.dueDate && t.endDate) meta.push(h('span', { class: 'chip' }, `${formatShort(t.dueDate)} ~ ${formatShort(t.endDate)}`));
   if (t.dueTime) {
     // 오늘 기한인데 시각이 이미 지난 미완료 할 일은 강조한다 (색만으로 구분하지 않도록 글도 덧붙인다)
     const nowHm = opts.now ? `${String(opts.now.getHours()).padStart(2, '0')}:${String(opts.now.getMinutes()).padStart(2, '0')}` : null;

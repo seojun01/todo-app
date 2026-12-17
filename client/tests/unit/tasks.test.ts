@@ -5,6 +5,7 @@ import { openTodoDb } from '../../src/store/db.ts';
 import { createCtx } from '../../src/context.ts';
 import { createTaskOps } from '../../src/tasks.ts';
 import { getTask, listAllTasks } from '../../src/store/tasks.ts';
+import { dayTasks, summarizeMonth, todayView, upcomingView } from '../../src/views.ts';
 import { isUuid } from '../../../shared/task.ts';
 
 let n = 0;
@@ -259,4 +260,30 @@ test('길이: 시각이 있을 때만 저장되고, 시각이나 기한을 없�
   assert.equal(ok(await ops.editTask(t2.id, { dueDate: null })).task.durationMin, null, '기한을 없애면 길이도 없다');
   const over = await ops.addTask({ title: '자정 넘김', dueDate: '2026-11-20', dueTime: '23:30', durationMin: 60 });
   assert.equal(over.ok, false);
+});
+
+test('며칠에 걸친 일정(2/3~2/6): 기간 안의 모든 날에 보이고, 끝난 뒤에야 기한 지남이 되며, 날짜를 옮기면 기간이 유지된다', async () => {
+  const { db, ops } = await setup();
+  const t = ok(await ops.addTask({ title: '온라인 강의', dueDate: '2026-02-03', endDate: '2026-02-06' })).task;
+  assert.equal(t.endDate, '2026-02-06');
+  for (const d of ['2026-02-03', '2026-02-05', '2026-02-06']) assert.equal((await dayTasks(db, d)).open.length, 1, d);
+  assert.equal((await dayTasks(db, '2026-02-07')).open.length, 0);
+  assert.equal((await dayTasks(db, '2026-02-02')).open.length, 0);
+  assert.equal((await todayView(db, '2026-02-05')).today.length, 1, '진행 중이면 오늘 목록');
+  assert.equal((await todayView(db, '2026-02-05')).overdue.length, 0);
+  assert.equal((await todayView(db, '2026-02-07')).overdue.length, 1, '끝난 뒤에는 기한 지남');
+  assert.equal((await upcomingView(db, '2026-02-04')).filter((d) => d.tasks.length > 0).map((d) => d.date).join(), '2026-02-04,2026-02-05,2026-02-06');
+  const month = await summarizeMonth(db, 2026, 2);
+  assert.deepEqual([...month.keys()], ['2026-02-03', '2026-02-04', '2026-02-05', '2026-02-06']);
+  const moved = ok(await ops.editTask(t.id, { dueDate: '2026-02-10' })).task;
+  assert.equal(moved.endDate, '2026-02-13');
+  assert.equal(ok(await ops.editTask(t.id, { dueTime: '09:00' })).task.endDate, null, '시각을 정하면 하루짜리가 된다');
+});
+
+test('addTask: 종료일이 시작보다 늦지 않거나 반복과 함께면 거절한다', async () => {
+  const { ops } = await setup();
+  const r1 = await ops.addTask({ title: 'x', dueDate: '2026-02-03', endDate: '2026-02-03' });
+  assert.ok(!r1.ok && r1.errors[0]!.rule === 'before-due');
+  const r2 = await ops.addTask({ title: 'x', dueDate: '2026-02-03', endDate: '2026-02-05', recurrence: { unit: 'day', interval: 1 } });
+  assert.ok(!r2.ok && r2.errors[0]!.rule === 'recurring');
 });

@@ -275,28 +275,50 @@ textarea {
   font-size: 0.85rem;
   font-weight: 800;
 }
-/* 오늘 화면: 넓은 화면에서는 구글 일정을 오른쪽 칸으로 뺀다. 좁은 화면은 위에서 아래로 쌓는다. */
+/* 오늘 화면: 넓은 화면에서는 진행률·구글 일정·완료됨을 오른쪽 패널(.today-side)로 뺀다. 좁은 화면은 위에서 아래로 쌓는다.
+   .today-side 는 DOM 의 맨 끝에 있다(Tab 순서가 화면 순서와 같도록). 좁은 화면에서는 contents 로 풀고 order 로 진행률·일정을 위로 올린다. */
+.today-layout {
+  display: flex;
+  flex-direction: column;
+}
+.today-layout > .view-header {
+  order: -3;
+}
+.today-layout > .section {
+  margin: 10px 0; /* flex 에서는 여백이 합쳐지지 않으므로 반으로 */
+}
+.today-side {
+  display: contents;
+}
+.today-side > .today-summary {
+  order: -2;
+}
+.today-side > ul.events {
+  order: -1;
+}
 @media (min-width: 1100px) {
   .main:has(.today-layout) {
     max-width: 1080px;
   }
   .today-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-columns: minmax(0, 1fr) 300px;
     column-gap: 24px;
     align-content: start;
   }
   .today-layout > * {
     grid-column: 1;
   }
-  /* 그리드 아이템은 위아래 여백이 합쳐지지 않으므로 구역 사이 간격이 두 배가 되지 않게 반으로 */
-  .today-layout > .section {
-    margin: 10px 0;
-  }
-  .today-layout > ul.events {
+  .today-layout > .today-side {
+    display: block;
     grid-column: 2;
     grid-row: 1 / span 20;
     align-self: start;
+    position: sticky;
+    top: 16px;
+  }
+  .today-side > .today-summary {
+    margin-top: 0;
   }
 }
 .section {
@@ -674,8 +696,10 @@ dialog.sheet h2 {
   align-items: center;
   margin-bottom: 8px;
 }
-.cal-nav h2 {
+.cal-nav h2,
+.cal-nav h3 {
   flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 1.2rem;
   text-align: center;
@@ -912,6 +936,44 @@ dialog.sheet h2 {
   .cal-item[data-priority='1'] { border-left-color: var(--p1); }
   .cal-item[data-priority='2'] { border-left-color: var(--p2); }
   .cal-item[data-priority='3'] { border-left-color: var(--p3); }
+  /* 며칠에 걸친 일정: 칸 사이의 틈(2px)과 칸 안쪽 여백(5px)을 가로질러 이어 붙인다 */
+  .cal-bar {
+    display: block;
+    height: 1.35em;
+    margin: 0 -7px 0 -5px;
+    padding: 0 5px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    background: color-mix(in srgb, var(--c, var(--muted)) 30%, var(--surface));
+    color: var(--text);
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.35;
+  }
+  .cal-bar.bar-start {
+    margin-left: 0;
+    border-radius: 4px 0 0 4px;
+    border-left: 3px solid var(--c, var(--muted));
+  }
+  .cal-bar.bar-end {
+    margin-right: 0;
+    border-radius: 0 4px 4px 0;
+  }
+  .cal-bar.bar-start.bar-end {
+    border-radius: 4px;
+  }
+  /* 주의 가장자리에서는 격자 밖으로 삐져나오지 않는다 (다음 주로 이어지면 모서리를 각지게) */
+  .cal-bar.wk-first { margin-left: 0; }
+  .cal-bar.wk-last { margin-right: 0; }
+  .cal-bar.done {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+  .cal-bar-gap {
+    background: none;
+    border: 0;
+  }
   .cal-more {
     font-size: 0.72rem;
     color: var(--muted);
@@ -1171,6 +1233,22 @@ li.event {
   text-align: left;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+.tg-more {
+  display: block;
+  width: 100%;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+.tg-more:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 .tg-chip.done {
   color: var(--muted);
@@ -1512,4 +1590,145 @@ button.tg-block:hover {
   font-size: 0.7rem;
   font-weight: 700;
   color: var(--accent);
+}
+
+/* 캘린더 화면: 페이지 바깥 스크롤 없이 화면 높이에 맞춘다.
+   시간 격자(일·주)·선택한 날의 목록(월)·열두 달(년)이 남는 높이를 나눠 쓰고, 넘치는 건 각자 안에서만 스크롤한다. */
+.app:has(.main .cal-nav) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+@media (min-width: 768px) {
+  .app:has(.main .cal-nav) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+.main:has(.cal-nav) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto; /* 화면이 아주 낮을 때만 쓰는 안전장치 */
+  padding-bottom: 12px;
+}
+.main:has(.cal-nav) > :has(> .cal-nav) {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.main > :has(> .cal-nav) > * {
+  flex: none;
+}
+.main > :has(> .cal-nav) > .tg-scroll {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 240px;
+}
+.main > :has(> .cal-nav) > .year {
+  flex: 1 1 0;
+  min-height: 240px;
+  overflow-y: auto;
+  align-content: start;
+}
+.main > :has(> .cal-nav) > [role='grid'] {
+  flex: 3 1 0; /* 선택한 날 목록보다 3배 높이를 가져간다 */
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+}
+.main > :has(> .cal-nav) > [role='grid'] > .cal-grid:has(.cal-cell) {
+  flex: 1 1 0;
+  min-height: 0;
+  grid-auto-rows: minmax(0, 1fr);
+  margin-top: 2px;
+}
+.main:has(.cal-nav) .cal-grid > [role='gridcell'] {
+  display: flex;
+  min-height: 0;
+}
+.main:has(.cal-nav) .cal-cell {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.main > :has(> .cal-nav) > .section {
+  flex: 1 1 0;
+  min-height: 96px;
+  overflow-y: auto;
+}
+/* 낮은 화면: 큰 "캘린더" 제목은 눈에는 숨기고(스크린 리더에는 남긴다) 그만큼을 격자에 준다 */
+@media (max-height: 760px) {
+  .main > :has(> .cal-nav) > [role='grid'] {
+    flex-grow: 5;
+  }
+  .main > :has(> .cal-nav) > .section {
+    min-height: 72px;
+  }
+  .main > :has(> .cal-nav) .cal-cell {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    gap: 1px;
+  }
+  .main > :has(> .cal-nav) > .view-header {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+/* 예정 화면: 페이지 바깥 스크롤·가로 스크롤 없이 화면에 맞춘다.
+   넓은 화면은 날짜 칸을 폭에 맞춰 줄바꿈해 격자로 놓고(칸 폭 210px 이상), 칸마다 남는 높이를 나눠 쓴다. 넘치는 할 일은 그 날짜 칸 안에서만 스크롤한다. */
+.app:has(.main .board) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+@media (min-width: 768px) {
+  .app:has(.main .board) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+.main:has(.board) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto; /* 화면이 아주 낮을 때만 쓰는 안전장치 */
+  padding-bottom: 12px;
+}
+.main:has(.board) > :has(> .board) {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.main > :has(> .board) > * {
+  flex: none;
+}
+.main > :has(> .board) > .board {
+  flex: 1 1 0;
+  min-height: 200px;
+  overflow-y: auto; /* 좁은 화면: 날짜별 목록 전체가 이 안에서 스크롤 */
+}
+@media (min-width: 900px) {
+  .main > :has(> .board) > .board {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    grid-auto-rows: minmax(160px, 1fr);
+    align-items: stretch;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: 0;
+  }
+  .main > :has(> .board) > .board .section.day {
+    flex: none;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+  }
 }
