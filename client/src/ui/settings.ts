@@ -3,6 +3,7 @@ import type { ViewRenderer } from '../app.ts';
 import { buildLocalExport, downloadJson, exportFilename } from '../export.ts';
 import { renderGcalSection } from './gcal-settings.ts';
 import { renderNotifySection } from './notify-settings.ts';
+import { renderThemeSection } from './theme-settings.ts';
 import { h } from './dom.ts';
 import { describeStatus } from '../sync/status.ts';
 
@@ -49,6 +50,7 @@ export const renderSettings: ViewRenderer = async (app, root) => {
   }
   root.appendChild(section);
 
+  root.appendChild(renderThemeSection(app));
   root.appendChild(await renderNotifySection(app));
   root.appendChild(renderGcalSection(app, status.paired));
 

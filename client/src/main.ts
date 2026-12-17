@@ -21,6 +21,7 @@ import { renderPair } from './ui/pair.ts';
 import { renderProject } from './ui/project-view.ts';
 import { renderSettings } from './ui/settings.ts';
 import { mountSyncStatus } from './ui/sync-status.ts';
+import { applyTheme, startThemeAutoUpdate } from './theme.ts';
 import { renderToday } from './ui/today.ts';
 import { renderUpcoming, resetUpcoming } from './ui/upcoming.ts';
 import { renderTag } from './ui/tag-view.ts';
@@ -69,6 +70,7 @@ export async function boot(): Promise<App> {
 
   const db = await openTodoDb();
   const ctx = await createCtx(db);
+  startThemeAutoUpdate(ctx.now);
   const toasts = createToasts();
   const tasks = createTaskOps(ctx);
   const projectOps = createProjectOps(ctx, tasks);
@@ -236,6 +238,7 @@ export async function boot(): Promise<App> {
 }
 
 if (typeof document !== 'undefined' && document.getElementById('app')) {
+  applyTheme();
   boot().catch((err) => {
     console.error(err);
     const root = document.getElementById('app');
